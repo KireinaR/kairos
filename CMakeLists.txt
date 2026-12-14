@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.20)
+project(kairos VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_executable(kairos src/main.cpp)
+
+find_package(CUDAToolkit REQUIRED)
+
+add_library(kairos_gpu_nvml src/nvml_gpu.cpp)
+target_include_directories(kairos_gpu_nvml PUBLIC include)
+target_link_libraries(kairos_gpu_nvml PUBLIC CUDA::nvml)
+
+target_link_libraries(kairos PRIVATE kairos_gpu_nvml)

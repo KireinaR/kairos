@@ -1,0 +1,26 @@
+#pragma once
+#include <kairos/gpu.hpp>
+
+typedef struct nvmlDevice_st* nvmlDevice_t;
+
+namespace kairos {
+
+class NvmlGpu : public Gpu {
+public:
+    explicit NvmlGpu(unsigned index = 0);
+    ~NvmlGpu() override;
+
+    NvmlGpu(const NvmlGpu&) = delete;
+    NvmlGpu& operator=(const NvmlGpu&) = delete;
+
+    std::string name() override;
+    double power_watts() override;
+    void lock_clocks(int mhz) override;
+    void reset_clocks() override;
+
+private:
+    nvmlDevice_t dev_ = nullptr;
+    bool locked_ = false;
+};
+
+}
