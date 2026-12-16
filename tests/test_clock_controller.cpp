@@ -123,3 +123,49 @@ TEST_CASE("destroying an idle controller makes no GPU call") {
     }
     CHECK(gpu.calls.empty());
 }
+
+TEST_CASE("zero or negative batch sizes are ignored") {
+    FakeGpu gpu;
+    FakeTime time;
+    ClockController c(gpu, {}, time.fn());
+    c.on_batch(0);
+    c.on_batch(-5);
+    CHECK(c.phase() == Phase::Idle);
+    CHECK(gpu.calls.empty());
+}
+
+TEST_CASE("a user decode clock is clamped to the GPU range") {
+    FakeGpu gpu;
+    FakeTime time;
+    Policy p;
+
+    SUBCASE("inside the range: used as given") {
+        p.decode_mhz = 1200;
+        ClockController c(gpu, p, time.fn());
+        CHECK(c.decode_mhz() == 1200);
+    }
+    SUBCASE("below the minimum: raised to the minimum") {
+        p.decode_mhz = 100;
+        ClockController c(gpu, p, time.fn());
+        CHECK(c.decode_mhz() == 400);
+    }
+    SUBCASE("above the maximum: lowered to the maximum") {
+        p.decode_mhz = 5000;
+        ClockController c(gpu, p, time.fn());
+        CHECK(c.decode_mhz() == 2000);
+    }
+    SUBCASE("unknown minimum (0): only the maximum applies") {
+        gpu.scripted_min_mhz = 0;
+        p.decode_mhz = 100;
+        ClockController c(gpu, p, time.fn());
+        CHECK(c.decode_mhz() == 100);
+    }
+}
+
+TEST_CASE("the default decode clock follows the GPU, not a fixed number") {
+    FakeGpu gpu;
+    FakeTime time;
+    gpu.scripted_max_mhz = 2800;
+    ClockController c(gpu, {}, time.fn());
+    CHECK(c.decode_mhz() == 1260);
+}

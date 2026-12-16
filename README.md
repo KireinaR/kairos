@@ -1,5 +1,7 @@
 # Kairos
 
+[![CI](https://github.com/KireinaR/kairos/actions/workflows/ci.yml/badge.svg)](https://github.com/KireinaR/kairos/actions/workflows/ci.yml)
+
 Kairos controls the GPU clock during local LLM inference. It sets the clock
 for each phase of inference. This decreases the energy that the GPU uses.
 
@@ -49,6 +51,15 @@ Run these commands from the root folder of the repository:
 cmake -S . -B build
 cmake --build build --config Release
 ```
+
+To run the unit tests, run this command. The tests do not need a GPU:
+
+```
+ctest --test-dir build -C Release --output-on-failure
+```
+
+To build only the tests on a computer without the CUDA Toolkit, add
+`-DKAIROS_WITH_NVML=OFF` to the first command.
 
 ## Use
 
