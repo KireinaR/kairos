@@ -17,10 +17,14 @@ public:
     double power_watts() override;
     void lock_clocks(int mhz) override;
     void reset_clocks() override;
+    int max_clock_mhz() override;
+    int min_clock_mhz() override;
 
 private:
     nvmlDevice_t dev_ = nullptr;
     bool locked_ = false;
+    int max_mhz_ = 0;
+    int min_mhz_ = 0;
 };
 
 }

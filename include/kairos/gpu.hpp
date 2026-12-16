@@ -11,6 +11,8 @@ public:
   virtual double power_watts() = 0;
   virtual void lock_clocks(int mhz) = 0;
   virtual void reset_clocks() = 0;
+  virtual int max_clock_mhz() = 0;
+  virtual int min_clock_mhz() = 0;
 };
 
 }

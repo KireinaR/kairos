@@ -2,6 +2,8 @@
 #include <nvml.h>
 #include <stdexcept>
 #include <string>
+#include <algorithm>
+#include <vector>
 
 namespace kairos {
 
@@ -11,12 +13,50 @@ void check(nvmlReturn_t r, const char* what) {
     if(r != NVML_SUCCESS)
         throw std::runtime_error(std::string(what) + ": " + nvmlErrorString(r));
 }
+
+int query_max_mhz(nvmlDevice_t dev) {
+    unsigned int mhz = 0;
+    check(nvmlDeviceGetMaxClockInfo(dev, NVML_CLOCK_SM, &mhz), "nvmlDeviceGetMaxClockInfo");
+    return static_cast<int>(mhz);
+}
+
+// Returns 0 if the GPU does not report its supported clocks.
+int query_min_mhz(nvmlDevice_t dev) {
+    std::vector<unsigned int> mem(64);
+    unsigned int n = static_cast<unsigned int>(mem.size());
+    nvmlReturn_t r = nvmlDeviceGetSupportedMemoryClocks(dev, &n, mem.data());
+    if(r == NVML_ERROR_INSUFFICIENT_SIZE) {
+        mem.resize(n);
+        r = nvmlDeviceGetSupportedMemoryClocks(dev, &n, mem.data());
+    }
+    if(r == NVML_ERROR_NOT_SUPPORTED) return 0;
+    check(r, "nvmlDeviceGetSupportedMemoryClocks");
+    if(n == 0) return 0;
+    mem.resize(n);
+    const unsigned int top_mem = *std::max_element(mem.begin(), mem.end());
+
+    std::vector<unsigned int> sm(512);
+    n = static_cast<unsigned int>(sm.size());
+    r = nvmlDeviceGetSupportedGraphicsClocks(dev, top_mem, &n, sm.data());
+    if(r == NVML_ERROR_INSUFFICIENT_SIZE) {
+        sm.resize(n);
+        r = nvmlDeviceGetSupportedGraphicsClocks(dev, top_mem, &n, sm.data());
+    }
+    if(r == NVML_ERROR_NOT_SUPPORTED) return 0;
+    check(r, "nvmlDeviceGetSupportedGraphicsClocks");
+    if(n == 0) return 0;
+    sm.resize(n);
+    return static_cast<int>(*std::min_element(sm.begin(), sm.end()));
+}
+
 } //namespace
 
 NvmlGpu::NvmlGpu(unsigned index) {
     check(nvmlInit_v2(), "nvmlInit");
     try {
         check(nvmlDeviceGetHandleByIndex_v2(index, &dev_), "nvmlDeviceGetHandleByIndex");
+        max_mhz_ = query_max_mhz(dev_);
+        min_mhz_ = query_min_mhz(dev_);
     } catch (...) {
         nvmlShutdown();
         throw;
@@ -53,5 +93,8 @@ void NvmlGpu::reset_clocks() {
     check(nvmlDeviceResetGpuLockedClocks(dev_), "nvmlDeviceResetGpuLockedClocks");
     locked_ = false;
 }
+
+int NvmlGpu::max_clock_mhz() { return max_mhz_; }
+int NvmlGpu::min_clock_mhz() { return min_mhz_; }
 
 } //namespace kairos

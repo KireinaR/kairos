@@ -12,6 +12,9 @@ int main(int argc, char** argv) {
         kairos::NvmlGpu gpu;
         std::cout << "GPU: " << gpu.name() << "\n";
 
+        std::cout << "max clock: " << gpu.max_clock_mhz() << " MHz\n";
+        std::cout << "min clock: " << gpu.min_clock_mhz() << " MHz\n";
+
         for(int i = 0; i < 5; i++) {
             std::cout << "power: " << gpu.power_watts() << "W\n";
             std::this_thread::sleep_for(std::chrono::milliseconds(500));
