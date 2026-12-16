@@ -63,3 +63,63 @@ TEST_CASE("a failed lock is counted and not thrown") {
     CHECK(c.phase() == Phase::Decode);
     CHECK(gpu.calls == std::vector<int>{900});
 }
+
+TEST_CASE("a lock sooner than min_switch_interval_ms is held back") {
+    FakeGpu gpu;
+    FakeTime time;
+    ClockController c(gpu, {}, time.fn());
+
+    c.on_batch(1);                    // t = 1000: first lock, always allowed
+    c.on_batch(500);                  // prefill: reset, never rate-limited
+    CHECK(gpu.calls == std::vector<int>{900, 0});
+
+    time.t += 10;
+    c.on_batch(1);                    // t = 1010: only 10 ms since the last lock
+    CHECK(c.phase() == Phase::Prefill);
+    CHECK(gpu.calls == std::vector<int>{900, 0});
+
+    time.t += 40;
+    c.on_batch(1);                    // t = 1050: 50 ms since the last lock
+    CHECK(c.phase() == Phase::Decode);
+    CHECK(gpu.calls == std::vector<int>{900, 0, 900});
+}
+
+TEST_CASE("on_idle resets a locked clock and goes idle") {
+    FakeGpu gpu;
+    FakeTime time;
+    ClockController c(gpu, {}, time.fn());
+    c.on_batch(1);
+    c.on_idle();
+    CHECK(c.phase() == Phase::Idle);
+    CHECK(gpu.calls == std::vector<int>{900, 0});
+}
+
+TEST_CASE("on_idle after prefill only goes idle, with no GPU call") {
+    FakeGpu gpu;
+    FakeTime time;
+    ClockController c(gpu, {}, time.fn());
+    c.on_batch(500);
+    c.on_idle();
+    CHECK(c.phase() == Phase::Idle);
+    CHECK(gpu.calls.empty());
+}
+
+TEST_CASE("destroying the controller mid-decode resets the clock") {
+    FakeGpu gpu;
+    FakeTime time;
+    {
+        ClockController c(gpu, {}, time.fn());
+        c.on_batch(1);
+    }
+    CHECK(gpu.calls == std::vector<int>{900, 0});
+}
+
+TEST_CASE("destroying an idle controller makes no GPU call") {
+    FakeGpu gpu;
+    FakeTime time;
+    {
+        ClockController c(gpu, {}, time.fn());
+        c.on_batch(500);
+    }
+    CHECK(gpu.calls.empty());
+}
