@@ -18,8 +18,8 @@ SM clock:
 
 | Phase   | Clock   |
 |---------|---------|
-| Prefill | High    |
-| Decode  | Low     |
+| Prefill | Default |
+| Decode  | Locked low |
 | Idle    | Default |
 
 ## Status
@@ -28,6 +28,7 @@ Version 0.1 is in development. Kairos can now:
 
 - Read the GPU name.
 - Read the GPU power.
+- Read the SM clock limits of the GPU.
 - Lock the SM clock and reset it.
 
 Phase detection is not available yet.
@@ -75,3 +76,10 @@ administrator:
 ```
 nvidia-smi -rgc
 ```
+
+## Limits
+
+- Kairos measures the energy of the GPU only. If decode takes longer, the CPU,
+  the screen and the rest of the system also use more energy.
+- Kairos is tested on one GPU only: NVIDIA GeForce RTX 3050 Laptop GPU.
+- Kairos controls one GPU. It does not support AMD or Intel GPUs.

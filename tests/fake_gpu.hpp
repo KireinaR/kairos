@@ -17,7 +17,7 @@ public:
     std::string name() override { return "FakeGpu"; }
 
     double power_watts() override { return scripted_power; }
-    int max_clock_mhz() override { return scripted_max_mhz; };
+    int max_clock_mhz() override { return scripted_max_mhz; }
     int min_clock_mhz() override { return scripted_min_mhz; }
 
     void lock_clocks(int mhz) override {

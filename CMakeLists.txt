@@ -12,4 +12,7 @@ add_library(kairos_gpu_nvml src/nvml_gpu.cpp)
 target_include_directories(kairos_gpu_nvml PUBLIC include)
 target_link_libraries(kairos_gpu_nvml PUBLIC CUDA::nvml)
 
-target_link_libraries(kairos PRIVATE kairos_gpu_nvml)
+add_library(kairos_core src/clock_controller.cpp)
+target_include_directories(kairos_core PUBLIC include)
+
+target_link_libraries(kairos PRIVATE kairos_core kairos_gpu_nvml)
