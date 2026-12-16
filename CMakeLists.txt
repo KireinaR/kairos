@@ -16,3 +16,17 @@ add_library(kairos_core src/clock_controller.cpp)
 target_include_directories(kairos_core PUBLIC include)
 
 target_link_libraries(kairos PRIVATE kairos_core kairos_gpu_nvml)
+
+include(FetchContent)
+FetchContent_Declare(
+    doctest
+    GIT_REPOSITORY https://github.com/doctest/doctest.git
+   GIT_TAG v2.5.3
+)
+FetchContent_MakeAvailable(doctest)
+
+enable_testing()
+add_executable(kairos_tests tests/test_clock_controller.cpp)
+target_include_directories(kairos_tests PRIVATE tests)
+target_link_libraries(kairos_tests PRIVATE kairos_core doctest::doctest)
+add_test(NAME kairos_tests COMMAND kairos_tests)
