@@ -48,3 +48,18 @@ TEST_CASE("a one-token batch is decode and locks the decode clock") {
     CHECK(c.phase() == Phase::Decode);
     CHECK(gpu.calls == std::vector<int>{900});
 }
+
+TEST_CASE("a failed lock is counted and not thrown") {
+    FakeGpu gpu;
+    FakeTime time;
+    ClockController c(gpu, {}, time.fn());
+    gpu.fail_next_lock = true;
+    CHECK_NOTHROW(c.on_batch(1));
+    CHECK(c.errors() == 1);
+    CHECK(c.phase() == Phase::Idle);
+    CHECK(gpu.calls.empty());
+
+    c.on_batch(1);
+    CHECK(c.phase() == Phase::Decode);
+    CHECK(gpu.calls == std::vector<int>{900});
+}
