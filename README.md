@@ -2,95 +2,141 @@
 
 [![CI](https://github.com/KireinaR/kairos/actions/workflows/ci.yml/badge.svg)](https://github.com/KireinaR/kairos/actions/workflows/ci.yml)
 
-Kairos controls the GPU clock during local LLM inference. It sets the clock
-for each phase of inference. This decreases the energy that the GPU uses.
+Phase-aware GPU clock control for local LLM inference on NVIDIA GPUs.
 
-## How Kairos works
+> **Status: early development.** Kairos reads the GPU state, and locks and
+> resets the SM clock safely. Kairos is not connected to an inference engine,
+> and it does not measure energy.
 
-LLM inference has two phases:
+## Overview
 
-- **Prefill.** The model reads the prompt. This phase is compute-bound. A high
-  clock makes this phase faster.
-- **Decode.** The model writes the reply, one token at a time. This phase is
-  memory-bound. The GPU waits for memory most of the time. A high clock does
-  not make this phase much faster, but it uses more power.
+LLM inference has two phases with different hardware limits:
 
-Decode uses most of the inference time. Kairos finds the phase and sets the
-SM clock:
+| Phase   | Work                                         | Limit          |
+|---------|----------------------------------------------|----------------|
+| Prefill | The model reads the prompt.                  | Compute        |
+| Decode  | The model writes the reply, one token at a time. | Memory bandwidth |
 
-| Phase   | Clock   |
-|---------|---------|
-| Prefill | Default |
-| Decode  | Locked low |
-| Idle    | Default |
+During decode, the GPU waits for memory most of the time. A high SM clock does
+not make decode much faster, but it uses more power. Decode is usually most of
+the inference time.
 
-## Status
+The Kairos clock controller sets the SM clock for each phase:
 
-Version 0.1 is in development. Kairos can now:
+| Phase   | SM clock               |
+|---------|------------------------|
+| Prefill | Driver default         |
+| Decode  | Locked to a lower clock |
+| Idle    | Driver default         |
 
-- Read the GPU name.
-- Read the GPU power.
-- Read the SM clock limits of the GPU.
-- Lock the SM clock and reset it.
+The objective is less energy for each token, with a small effect on speed.
+This is not measured. Energy is power multiplied by time: if decode becomes
+too slow, the total energy can increase.
 
-Phase detection is not available yet.
+## Current features
+
+- Read the GPU name, the power, and the SM clock limits (maximum, and minimum
+  at the highest memory clock) through NVML.
+- Lock the SM clock and reset it to the driver default.
+- Clock controller: finds the phase from the batch size, locks the decode
+  clock, and limits how often it locks. It calculates the decode clock from
+  the limits of the GPU. It does not use fixed clock values.
+- Reset of the clock on normal exit, on Ctrl+C and when the console window
+  closes.
+- Unit tests that do not need a GPU. CI builds and runs them on Linux and
+  Windows.
 
 ## Requirements
 
-- An NVIDIA GPU.
-- The CUDA Toolkit.
+- An NVIDIA GPU and driver.
+- The CUDA Toolkit (for NVML).
 - CMake 3.20 or later.
 - A C++17 compiler. On Windows, use MSVC.
-- Administrator rights. You must have these rights to lock the clock.
+- Administrator rights to lock the clock.
 
 ## Build
 
-Run these commands from the root folder of the repository:
+Run these commands from the root folder of the repository.
+
+On Windows:
 
 ```
-cmake -S . -B build
+cmake -S . -B build -G "Visual Studio 18 2026"
 cmake --build build --config Release
 ```
 
-To run the unit tests, run this command. The tests do not need a GPU:
+On Linux:
+
+```
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+To build only the core and the tests on a computer without the CUDA Toolkit,
+add `-DKAIROS_WITH_NVML=OFF` to the first command.
+
+## Test
 
 ```
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-To build only the tests on a computer without the CUDA Toolkit, add
-`-DKAIROS_WITH_NVML=OFF` to the first command.
+The tests use a simulated GPU. They do not need a GPU or the CUDA Toolkit.
 
 ## Use
 
-To show the GPU name and power, run this command:
+Show the GPU name, the SM clock limits and the power:
 
 ```
 build\Release\kairos.exe
 ```
 
-To lock the SM clock to 900 MHz for 5 seconds, run this command as an
-administrator:
+Lock the SM clock to a given frequency in MHz for a given number of seconds
+(the default is 5 seconds). Run this command as an administrator:
 
 ```
-build\Release\kairos.exe --lock 900
+build\Release\kairos.exe --lock <MHz> [seconds]
 ```
 
-After 5 seconds, Kairos resets the clock.
+Press Ctrl+C to stop early. Kairos then resets the clock.
 
 ## Safety
 
-Kairos resets the clock when it stops normally. If Kairos stops unexpectedly,
-the clock can stay locked. To reset the clock manually, run this command as an
+Kairos changes a setting that applies to the full GPU. While the clock is
+locked, all programs on that GPU run at that clock.
+
+| Event                               | Clock reset |
+|-------------------------------------|-------------|
+| Normal exit                         | Yes         |
+| Error that Kairos reports           | Yes         |
+| Ctrl+C                              | Yes         |
+| Console window closes               | Yes         |
+| Task Manager "End task", `kill -9`  | No          |
+| Crash of Kairos                     | No          |
+| Reboot                              | Expected (not tested) |
+
+If the clock stays locked, reset it manually. Run this command as an
 administrator:
 
 ```
 nvidia-smi -rgc
 ```
 
-## Limits
+## Supported configurations and limits
 
-- Kairos measures the energy of the GPU only. If decode takes longer, the CPU,
-  the screen and the rest of the system also use more energy.
-- Kairos is tested on one GPU only: NVIDIA GeForce RTX 3050 Laptop GPU.
+- Tested on one GPU: NVIDIA GeForce RTX 3050 Laptop GPU, on Windows 11.
+- On Linux, CI builds and tests the core. The NVIDIA backend is not tested on
+  Linux.
 - Kairos controls one GPU. It does not support AMD or Intel GPUs.
+- Kairos measures the GPU only. If decode takes longer, the CPU and the rest
+  of the system can use more energy.
+- The clock changes speed and power only. It does not change the output of the
+  model.
+
+## Project layout
+
+```
+include/kairos/   Public headers
+src/              Implementation and the kairos program
+tests/            Unit tests and the simulated GPU
+```
