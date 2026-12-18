@@ -14,6 +14,7 @@ public:
     NvmlGpu& operator=(const NvmlGpu&) = delete;
 
     std::string name() override;
+    std::string bus_id() override;
     double power_watts() override;
     void lock_clocks(int mhz) override;
     void reset_clocks() override;
@@ -25,6 +26,7 @@ private:
     bool locked_ = false;
     int max_mhz_ = 0;
     int min_mhz_ = 0;
+    std::string bus_id_;
 };
 
 }

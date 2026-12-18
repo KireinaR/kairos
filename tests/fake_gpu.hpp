@@ -9,12 +9,14 @@ namespace kairos {
 class FakeGpu : public Gpu {
 public:
     std::vector<int> calls;
+    std::string scripted_bus_id = "00000000:01:00.0";
     double scripted_power = 30.0;
     bool fail_next_lock = false;
     int scripted_max_mhz = 2000;
     int scripted_min_mhz = 400;
 
     std::string name() override { return "FakeGpu"; }
+    std::string bus_id() override { return scripted_bus_id; }
 
     double power_watts() override { return scripted_power; }
     int max_clock_mhz() override { return scripted_max_mhz; }

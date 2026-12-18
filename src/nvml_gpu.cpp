@@ -14,6 +14,12 @@ void check(nvmlReturn_t r, const char* what) {
         throw std::runtime_error(std::string(what) + ": " + nvmlErrorString(r));
 }
 
+std::string query_bus_id(nvmlDevice_t dev) {
+    nvmlPciInfo_t pci{};
+    check(nvmlDeviceGetPciInfo(dev, &pci), "nvmlDeviceGetPciInfo");
+    return pci.busId;
+}
+
 int query_max_mhz(nvmlDevice_t dev) {
     unsigned int mhz = 0;
     check(nvmlDeviceGetMaxClockInfo(dev, NVML_CLOCK_SM, &mhz), "nvmlDeviceGetMaxClockInfo");
@@ -55,6 +61,7 @@ NvmlGpu::NvmlGpu(unsigned index) {
     check(nvmlInit_v2(), "nvmlInit");
     try {
         check(nvmlDeviceGetHandleByIndex_v2(index, &dev_), "nvmlDeviceGetHandleByIndex");
+        bus_id_ = query_bus_id(dev_);
         max_mhz_ = query_max_mhz(dev_);
         min_mhz_ = query_min_mhz(dev_);
     } catch (...) {
@@ -96,5 +103,6 @@ void NvmlGpu::reset_clocks() {
 
 int NvmlGpu::max_clock_mhz() { return max_mhz_; }
 int NvmlGpu::min_clock_mhz() { return min_mhz_; }
+std::string NvmlGpu::bus_id() { return bus_id_; }
 
 } //namespace kairos
