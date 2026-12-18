@@ -9,9 +9,29 @@ namespace kairos {
 
 namespace {
 
+// Short advice for the errors that users can fix. Empty if there is none.
+const char* hint(nvmlReturn_t r) {
+    switch(r) {
+#ifdef _WIN32
+        case NVML_ERROR_NO_PERMISSION:     return "Run as administrator.";
+#else
+        case NVML_ERROR_NO_PERMISSION:     return "Run with sudo.";
+#endif
+        case NVML_ERROR_NOT_SUPPORTED:     return "This GPU or driver does not allow this operation.";
+        case NVML_ERROR_DRIVER_NOT_LOADED: return "The NVIDIA driver is not running.";
+        case NVML_ERROR_LIBRARY_NOT_FOUND: return "NVML not found. Install the NVIDIA driver.";
+        case NVML_ERROR_INVALID_ARGUMENT:  return "Check the GPU index or the clock value.";
+        case NVML_ERROR_GPU_IS_LOST:       return "The GPU stopped responding. Restart the computer.";
+        default:                           return "";
+    }
+}
+
 void check(nvmlReturn_t r, const char* what) {
-    if(r != NVML_SUCCESS)
-        throw std::runtime_error(std::string(what) + ": " + nvmlErrorString(r));
+    if(r == NVML_SUCCESS) return;
+    std::string msg = std::string(what) + ": " + nvmlErrorString(r);
+    const std::string h = hint(r);
+    if(!h.empty()) msg += ". " + h;
+    throw std::runtime_error(msg);
 }
 
 std::string query_bus_id(nvmlDevice_t dev) {

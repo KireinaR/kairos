@@ -87,20 +87,27 @@ The tests use a simulated GPU. They do not need a GPU or the CUDA Toolkit.
 
 ## Use
 
-Show the GPU name, the SM clock limits and the power:
+| Command                        | Function |
+|--------------------------------|----------|
+| `kairos` or `kairos status`    | Show the GPU, the SM clock limits, the power and the owner of the GPU. Does not change the clock. |
+| `kairos lock <MHz> [seconds]`  | Lock the SM clock for a number of seconds (default 5). Needs administrator rights. |
+| `kairos reset`                 | Reset the SM clock to the driver default. Needs administrator rights. |
+| `kairos help`                  | Show the commands. |
+| `kairos version`               | Show the version. |
 
-```
-build\Release\kairos.exe
-```
+On Windows, the program is at `build\Release\kairos.exe`.
 
-Lock the SM clock to a given frequency in MHz for a given number of seconds
-(the default is 5 seconds). Run this command as an administrator:
+Kairos checks the values before it changes the GPU. The clock must be in the
+range that the GPU reports. The number of seconds must be more than 0.
 
-```
-build\Release\kairos.exe --lock <MHz> [seconds]
-```
+During `kairos lock`, press Ctrl+C to stop early. Kairos then resets the clock.
 
-Press Ctrl+C to stop early. Kairos then resets the clock.
+| Exit code | Meaning |
+|-----------|---------|
+| 0         | Success |
+| 1         | Error (Kairos shows the cause) |
+| 2         | Another Kairos process controls the GPU |
+| 64        | The command line is not correct |
 
 ## Safety
 
@@ -124,11 +131,16 @@ finds the state file and resets the clock. Until then, the clock stays locked.
 Only one Kairos process can control a GPU. A second process stops with a
 message and does not change the clock.
 
-To reset the clock manually, run this command as an administrator:
+`kairos status` shows a state file that a stopped Kairos left. To reset the
+clock manually, run one of these commands as an administrator:
 
 ```
+kairos reset
 nvidia-smi -rgc
 ```
+
+`kairos reset` does not change the clock while another Kairos process controls
+the GPU.
 
 ## Supported configurations and limits
 
@@ -141,7 +153,7 @@ nvidia-smi -rgc
 - The clock changes speed and power only. It does not change the output of the
   model.
 - Kairos cannot detect a clock lock that another program set (for example
-  `nvidia-smi -lgc`). NVML does not report the locked range. `kairos --lock`
+  `nvidia-smi -lgc`). NVML does not report the locked range. `kairos lock`
   replaces such a lock, and Kairos resets the clock to the driver default when
   it stops.
 
