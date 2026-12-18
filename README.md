@@ -140,6 +140,10 @@ nvidia-smi -rgc
   of the system can use more energy.
 - The clock changes speed and power only. It does not change the output of the
   model.
+- Kairos cannot detect a clock lock that another program set (for example
+  `nvidia-smi -lgc`). NVML does not report the locked range. `kairos --lock`
+  replaces such a lock, and Kairos resets the clock to the driver default when
+  it stops.
 
 ## Project layout
 

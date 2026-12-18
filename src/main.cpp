@@ -1,3 +1,4 @@
+#include "kairos/console.hpp"
 #include "kairos/nvml_gpu.hpp"
 #include "kairos/owner_lock.hpp"
 #include "kairos/shutdown.hpp"
@@ -20,6 +21,8 @@
 
 namespace {
 
+namespace term = kairos::term;
+
 // Sleep in short steps, so a shutdown request is noticed quickly.
 // Returns false if a shutdown was requested.
 bool sleep_unless_stopped(std::chrono::milliseconds total) {
@@ -31,24 +34,27 @@ bool sleep_unless_stopped(std::chrono::milliseconds total) {
     return !kairos::shutdown_requested();
 }
 
-// One aligned "label   value" line.
-void row(const std::string& label, const std::string& value) {
-    std::cout << "  " << std::left << std::setw(12) << label << value << "\n";
+// One aligned "label   value" line. The value can have a colour.
+void row(const std::string& label, const std::string& value, const char* colour = "") {
+    std::cout << "  " << std::left << std::setw(12) << label
+              << colour << value << term::reset() << "\n";
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
     kairos::install_shutdown_handler();
+    term::init();
     int exit_code = 0;
 
-    std::cout << "\nkairos " << KAIROS_VERSION << "\n"
-              << std::string(44, '-') << "\n";
+    std::cout << "\n" << term::bold() << term::accent() << "kairos" << term::reset() << " "
+              << term::dim() << KAIROS_VERSION << term::reset() << "\n"
+              << term::dim() << std::string(44, '-') << term::reset() << "\n";
 
     try {
         std::optional<kairos::OwnerLock> owner;  // declared first, destroyed last
         kairos::NvmlGpu gpu;
-        row("GPU", gpu.name());
+        row("GPU", gpu.name(), term::bold());
         row("Bus ID", gpu.bus_id());
         row("SM clock", std::to_string(gpu.min_clock_mhz()) + " - " +
                             std::to_string(gpu.max_clock_mhz()) + " MHz");
@@ -57,7 +63,8 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 5; ++i) {
             const char* label = (i == 0) ? "Power (W)" : "";
             std::cout << "  " << std::left << std::setw(12) << label
-                      << std::right << std::setw(6) << gpu.power_watts() << "\n"
+                      << std::right << std::setw(6) << gpu.power_watts()
+                      << "\n"
                       << std::flush;
             if (!sleep_unless_stopped(std::chrono::milliseconds(500))) break;
         }
@@ -69,8 +76,10 @@ int main(int argc, char** argv) {
 
             owner.emplace(gpu.bus_id());
             if (!owner->acquired()) {
-                std::cerr << "  [busy]  another Kairos process controls this GPU\n"
-                          << "          lock: " << owner->name() << "\n";
+                std::cerr << "  " << term::yellow() << "[busy]" << term::reset()
+                          << "  another Kairos process controls this GPU\n"
+                          << "          " << term::dim() << "lock: " << owner->name()
+                          << term::reset() << "\n";
                 exit_code = 2;
             } else {
                 kairos::StateFile state(kairos::default_state_dir(), gpu.bus_id());
@@ -79,8 +88,10 @@ int main(int argc, char** argv) {
                 if (const auto old = state.read()) {
                     gpu.reset_clocks();
                     state.remove();
-                    row("Recovered", "process " + std::to_string(old->pid) + " left " +
-                                         std::to_string(old->mhz) + " MHz locked: reset");
+                    row("Recovered",
+                        "process " + std::to_string(old->pid) + " left " +
+                            std::to_string(old->mhz) + " MHz locked: reset",
+                        term::yellow());
                 }
 
                 // Record first, then lock: a crash between the two leaves a
@@ -93,16 +104,20 @@ int main(int argc, char** argv) {
                     throw;
                 }
 
-                row("Lock", std::to_string(mhz) + " MHz for " + std::to_string(secs) +
-                                " s  (Ctrl+C to stop)");
+                row("Lock", std::to_string(mhz) + " MHz for " + std::to_string(secs) + " s",
+                    term::accent());
+                row("", "Ctrl+C to stop. A lock set by another program is replaced.",
+                    term::dim());
                 const bool finished = sleep_unless_stopped(std::chrono::seconds(secs));
                 gpu.reset_clocks();
                 state.remove();
-                row(finished ? "Reset" : "Stopped", "clock back to driver default");
+                row(finished ? "Reset" : "Stopped", "clock back to driver default",
+                    term::green());
             }
         }
     } catch (const std::exception& e) {
-        std::cerr << "  [error] " << e.what() << "\n";
+        std::cerr << "  " << term::red() << "[error]" << term::reset() << " " << e.what()
+                  << "\n";
         exit_code = 1;
     }
 
