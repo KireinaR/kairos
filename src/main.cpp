@@ -1,6 +1,7 @@
 #include "kairos/nvml_gpu.hpp"
 #include "kairos/owner_lock.hpp"
 #include "kairos/shutdown.hpp"
+#include "kairos/state_file.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -72,15 +73,32 @@ int main(int argc, char** argv) {
                           << "          lock: " << owner->name() << "\n";
                 exit_code = 2;
             } else {
-                gpu.lock_clocks(mhz);
+                kairos::StateFile state(kairos::default_state_dir(), gpu.bus_id());
+
+                // A state file here means a previous Kairos stopped without a reset.
+                if (const auto old = state.read()) {
+                    gpu.reset_clocks();
+                    state.remove();
+                    row("Recovered", "process " + std::to_string(old->pid) + " left " +
+                                         std::to_string(old->mhz) + " MHz locked: reset");
+                }
+
+                // Record first, then lock: a crash between the two leaves a
+                // record without a lock, which is safe to recover.
+                state.write({kairos::current_pid(), mhz});
+                try {
+                    gpu.lock_clocks(mhz);
+                } catch (...) {
+                    state.remove();
+                    throw;
+                }
+
                 row("Lock", std::to_string(mhz) + " MHz for " + std::to_string(secs) +
                                 " s  (Ctrl+C to stop)");
-                if (sleep_unless_stopped(std::chrono::seconds(secs))) {
-                    gpu.reset_clocks();
-                    row("Reset", "clock back to driver default");
-                } else {
-                    row("Stopped", "resetting the clock");
-                }
+                const bool finished = sleep_unless_stopped(std::chrono::seconds(secs));
+                gpu.reset_clocks();
+                state.remove();
+                row(finished ? "Reset" : "Stopped", "clock back to driver default");
             }
         }
     } catch (const std::exception& e) {

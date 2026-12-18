@@ -42,7 +42,9 @@ too slow, the total energy can increase.
   clock, and limits how often it locks. It calculates the decode clock from
   the limits of the GPU. It does not use fixed clock values.
 - Reset of the clock on normal exit, on Ctrl+C and when the console window
-  closes.
+  closes. After a crash, reset at the next start.
+- One controller for each GPU: a second Kairos process does not change the
+  clock.
 - Unit tests that do not need a GPU. CI builds and runs them on Linux and
   Windows.
 
@@ -111,12 +113,18 @@ locked, all programs on that GPU run at that clock.
 | Error that Kairos reports           | Yes         |
 | Ctrl+C                              | Yes         |
 | Console window closes               | Yes         |
-| Task Manager "End task", `kill -9`  | No          |
-| Crash of Kairos                     | No          |
+| Task Manager "End task", `kill -9`  | At the next start of Kairos |
+| Crash of Kairos                     | At the next start of Kairos |
 | Reboot                              | Expected (not tested) |
 
-If the clock stays locked, reset it manually. Run this command as an
-administrator:
+When Kairos locks the clock, it writes a state file. If Kairos stops without a
+reset, the state file stays. The next time Kairos takes control of the GPU, it
+finds the state file and resets the clock. Until then, the clock stays locked.
+
+Only one Kairos process can control a GPU. A second process stops with a
+message and does not change the clock.
+
+To reset the clock manually, run this command as an administrator:
 
 ```
 nvidia-smi -rgc

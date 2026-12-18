@@ -1,4 +1,5 @@
 #include "kairos/owner_lock.hpp"
+#include "kairos/names.hpp"
 
 #include <cerrno>
 #include <cstring>
@@ -16,20 +17,6 @@
 #endif
 
 namespace kairos {
-
-namespace {
-
-// "00000000:01:00.0" -> "00000000_01_00_0"
-std::string safe_name(const std::string& bus_id) {
-    std::string out;
-    for(char ch : bus_id) {
-        const bool ok = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
-        out += ok ? ch : '_';
-    }
-    return out;
-    }
-
-} //namespace
 
 OwnerLock::OwnerLock(const std::string& bus_id) {
 #ifdef _WIN32

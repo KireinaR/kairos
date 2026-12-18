@@ -8,7 +8,7 @@ option(KAIROS_WITH_NVML "Build the NVIDIA backend and the kairos program (needs 
 option(KAIROS_BUILD_TESTS "Build the unit tests (no GPU needed)" ON)
 
 # Core: pure logic, no GPU dependency
-add_library(kairos_core src/clock_controller.cpp src/shutdown.cpp src/owner_lock.cpp)
+add_library(kairos_core src/clock_controller.cpp src/shutdown.cpp src/owner_lock.cpp src/state_file.cpp)
 target_include_directories(kairos_core PUBLIC include)
 
 # NVIDIA backend and the kairos program
@@ -35,7 +35,7 @@ if(KAIROS_BUILD_TESTS)
     FetchContent_MakeAvailable(doctest)
 
     enable_testing()
-    add_executable(kairos_tests tests/test_clock_controller.cpp)
+    add_executable(kairos_tests tests/test_clock_controller.cpp tests/test_state_file.cpp)
     target_include_directories(kairos_tests PRIVATE tests)
     target_link_libraries(kairos_tests PRIVATE kairos_core doctest::doctest)
     add_test(NAME kairos_tests COMMAND kairos_tests)
