@@ -16,10 +16,15 @@ struct UpdateStats {
     double median_ms = 0;  // typical time between changes
     double min_ms = 0;
     double max_ms = 0;
+    int merged = 0;        // changes so close to the previous one that they
+                           // belong to the same update (a double write)
 };
 
 // Finds the moments the value changed and measures the time between them.
-// Needs at least 3 changes for a result; otherwise updates is the count and
+// A change that comes less than a tenth of the typical gap after the previous
+// one is part of the same update (some drivers write two values in a row).
+// The typical gap is the 75th percentile of all gaps, taken from the data.
+// Needs at least 3 updates for a result; otherwise updates is the count and
 // the times are 0.
 UpdateStats analyze_updates(const std::vector<PowerSample>& samples);
 

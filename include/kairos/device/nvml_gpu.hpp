@@ -17,6 +17,8 @@ public:
     std::string bus_id() override;
     double power_watts() override;
     int sm_clock_mhz() override;
+    std::optional<double> power_instant_watts() override;
+    std::optional<std::uint64_t> energy_mj() override;
     void lock_clocks(int mhz) override;
     void reset_clocks() override;
     int max_clock_mhz() override;

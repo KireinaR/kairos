@@ -60,3 +60,19 @@ TEST_CASE("sensor: median of an even number of gaps is the mean of the middle tw
                                      {60000, 4.0}, {100000, 5.0}, {150000, 6.0}};
     CHECK(analyze_updates(s).median_ms == doctest::Approx(35.0));
 }
+
+TEST_CASE("sensor: a second write right after an update is merged into it") {
+    // Updates every 250 ms; most are followed by a second value 0.7 ms later.
+    std::vector<PowerSample> s{{0, 9.0}};
+    double v = 10.0;
+    for (int k = 1; k <= 8; ++k) {
+        s.push_back({k * 250000, v += 1.0});
+        if (k % 2 == 0) s.push_back({k * 250000 + 700, v += 0.5});
+    }
+    const auto r = analyze_updates(s);
+    CHECK(r.updates == 8);
+    CHECK(r.merged == 4);
+    CHECK(r.median_ms == doctest::Approx(250.0));
+    CHECK(r.min_ms == doctest::Approx(250.0));  // the gap counts from the first write
+    CHECK(r.max_ms == doctest::Approx(250.0));
+}

@@ -123,6 +123,29 @@ double NvmlGpu::power_watts() {
     return mw / 1000.0;
 }
 
+std::optional<double> NvmlGpu::power_instant_watts() {
+#ifdef NVML_FI_DEV_POWER_INSTANT
+    nvmlFieldValue_t fv{};
+    fv.fieldId = NVML_FI_DEV_POWER_INSTANT;
+    const nvmlReturn_t r = nvmlDeviceGetFieldValues(dev_, 1, &fv);
+    if (r == NVML_ERROR_NOT_SUPPORTED || fv.nvmlReturn == NVML_ERROR_NOT_SUPPORTED)
+        return std::nullopt;
+    check(r, "nvmlDeviceGetFieldValues");
+    check(fv.nvmlReturn, "NVML_FI_DEV_POWER_INSTANT");
+    return fv.value.uiVal / 1000.0;  // milliwatts
+#else
+    return std::nullopt;  // nvml.h is too old to know this field
+#endif
+}
+
+std::optional<std::uint64_t> NvmlGpu::energy_mj() {
+    unsigned long long mj = 0;
+    const nvmlReturn_t r = nvmlDeviceGetTotalEnergyConsumption(dev_, &mj);
+    if (r == NVML_ERROR_NOT_SUPPORTED) return std::nullopt;
+    check(r, "nvmlDeviceGetTotalEnergyConsumption");
+    return static_cast<std::uint64_t>(mj);
+}
+
 int NvmlGpu::sm_clock_mhz() {
     unsigned int mhz = 0;
     check(nvmlDeviceGetClockInfo(dev_, NVML_CLOCK_SM, &mhz), "nvmlDeviceGetClockInfo");
