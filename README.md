@@ -181,7 +181,13 @@ the GPU.
 ## Project layout
 
 ```
-include/kairos/   Public headers
-src/              Implementation and the kairos program
-tests/            Unit tests and the simulated GPU
+include/kairos/    Public headers, in the same folders as src/
+src/
+  device/          GPU interface and the NVML backend
+  dvfs/            Clock control: phase logic, supported clocks
+  profiler/        Measurement: power sensor analysis
+  platform/        Operating system: owner lock, state file, shutdown
+  common/          Logging and console output
+  tools/           The kairos program
+tests/             Unit tests and the simulated GPU
 ```

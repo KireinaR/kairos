@@ -1,6 +1,6 @@
-#include "kairos/clock_controller.hpp"
-#include "kairos/clocks.hpp"
-#include "kairos/log.hpp"
+#include "kairos/dvfs/clock_controller.hpp"
+#include "kairos/dvfs/clocks.hpp"
+#include "kairos/common/log.hpp"
 
 #include <algorithm>
 #include <exception>

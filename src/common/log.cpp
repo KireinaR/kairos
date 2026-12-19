@@ -1,5 +1,5 @@
-#include "kairos/log.hpp"
-#include "kairos/console.hpp"
+#include "kairos/common/log.hpp"
+#include "kairos/common/console.hpp"
 
 #include <chrono>
 #include <cstdint>

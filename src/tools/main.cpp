@@ -1,10 +1,10 @@
-#include "kairos/clocks.hpp"
-#include "kairos/console.hpp"
-#include "kairos/log.hpp"
-#include "kairos/nvml_gpu.hpp"
-#include "kairos/owner_lock.hpp"
-#include "kairos/shutdown.hpp"
-#include "kairos/state_file.hpp"
+#include "kairos/dvfs/clocks.hpp"
+#include "kairos/common/console.hpp"
+#include "kairos/common/log.hpp"
+#include "kairos/device/nvml_gpu.hpp"
+#include "kairos/platform/owner_lock.hpp"
+#include "kairos/platform/shutdown.hpp"
+#include "kairos/platform/state_file.hpp"
 
 #include <algorithm>
 #include <cerrno>

@@ -1,4 +1,4 @@
-#include "kairos/console.hpp"
+#include "kairos/common/console.hpp"
 
 #include <cstdlib>
 #include <cstring>

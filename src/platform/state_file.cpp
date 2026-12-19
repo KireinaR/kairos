@@ -1,6 +1,6 @@
-#include "kairos/state_file.hpp"
-#include "kairos/log.hpp"
-#include "kairos/names.hpp"
+#include "kairos/platform/state_file.hpp"
+#include "kairos/common/log.hpp"
+#include "kairos/platform/names.hpp"
 
 #include <cstdlib>
 #include <filesystem>

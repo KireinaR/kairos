@@ -1,5 +1,5 @@
-#include <kairos/nvml_gpu.hpp>
-#include <kairos/log.hpp>
+#include "kairos/device/nvml_gpu.hpp"
+#include "kairos/common/log.hpp"
 #include <nvml.h>
 #include <stdexcept>
 #include <string>

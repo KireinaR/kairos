@@ -1,7 +1,7 @@
 #include <doctest/doctest.h>
 
-#include "kairos/names.hpp"
-#include "kairos/state_file.hpp"
+#include "kairos/platform/names.hpp"
+#include "kairos/platform/state_file.hpp"
 
 #include <filesystem>
 #include <fstream>

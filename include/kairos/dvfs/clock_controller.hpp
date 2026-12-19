@@ -1,5 +1,5 @@
 #pragma once
-#include "kairos/gpu.hpp"
+#include "kairos/device/gpu.hpp"
 
 #include <cstdint>
 #include <functional>

@@ -2,8 +2,8 @@
 #include <doctest/doctest.h>
 
 #include "fake_gpu.hpp"
-#include "kairos/clock_controller.hpp"
-#include "kairos/clocks.hpp"
+#include "kairos/dvfs/clock_controller.hpp"
+#include "kairos/dvfs/clocks.hpp"
 
 #include <cstdint>
 #include <vector>
