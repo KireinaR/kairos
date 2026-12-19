@@ -1,4 +1,5 @@
 #include <kairos/nvml_gpu.hpp>
+#include <kairos/log.hpp>
 #include <nvml.h>
 #include <stdexcept>
 #include <string>
@@ -46,8 +47,9 @@ int query_max_mhz(nvmlDevice_t dev) {
     return static_cast<int>(mhz);
 }
 
-// Returns 0 if the GPU does not report its supported clocks.
-int query_min_mhz(nvmlDevice_t dev) {
+// SM clocks the GPU can lock to at its highest memory clock, sorted low to high.
+// Empty if the GPU does not report its supported clocks.
+std::vector<int> query_supported(nvmlDevice_t dev) {
     std::vector<unsigned int> mem(64);
     unsigned int n = static_cast<unsigned int>(mem.size());
     nvmlReturn_t r = nvmlDeviceGetSupportedMemoryClocks(dev, &n, mem.data());
@@ -55,9 +57,9 @@ int query_min_mhz(nvmlDevice_t dev) {
         mem.resize(n);
         r = nvmlDeviceGetSupportedMemoryClocks(dev, &n, mem.data());
     }
-    if(r == NVML_ERROR_NOT_SUPPORTED) return 0;
+    if(r == NVML_ERROR_NOT_SUPPORTED) return {};
     check(r, "nvmlDeviceGetSupportedMemoryClocks");
-    if(n == 0) return 0;
+    if(n == 0) return {};
     mem.resize(n);
     const unsigned int top_mem = *std::max_element(mem.begin(), mem.end());
 
@@ -68,11 +70,14 @@ int query_min_mhz(nvmlDevice_t dev) {
         sm.resize(n);
         r = nvmlDeviceGetSupportedGraphicsClocks(dev, top_mem, &n, sm.data());
     }
-    if(r == NVML_ERROR_NOT_SUPPORTED) return 0;
+    if(r == NVML_ERROR_NOT_SUPPORTED) return {};
     check(r, "nvmlDeviceGetSupportedGraphicsClocks");
-    if(n == 0) return 0;
     sm.resize(n);
-    return static_cast<int>(*std::min_element(sm.begin(), sm.end()));
+
+    std::vector<int> out(sm.begin(), sm.end());
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
 }
 
 } //namespace
@@ -83,8 +88,13 @@ NvmlGpu::NvmlGpu(unsigned index) {
         check(nvmlDeviceGetHandleByIndex_v2(index, &dev_), "nvmlDeviceGetHandleByIndex");
         bus_id_ = query_bus_id(dev_);
         max_mhz_ = query_max_mhz(dev_);
-        min_mhz_ = query_min_mhz(dev_);
-    } catch (...) {
+        supported_ = query_supported(dev_);
+        min_mhz_ = supported_.empty() ? 0 : supported_.front();
+        log::debug("gpu", "open index " + std::to_string(index) + ", bus " + bus_id_ +
+                              ", SM " + std::to_string(min_mhz_) + "-" + std::to_string(max_mhz_) +
+                              " MHz, " + std::to_string(supported_.size()) + " supported clocks");
+    } catch (const std::exception& e) {
+        log::error("gpu", std::string("open failed: ") + e.what());
         nvmlShutdown();
         throw;
     }
@@ -92,9 +102,13 @@ NvmlGpu::NvmlGpu(unsigned index) {
 
 NvmlGpu::~NvmlGpu() {
     if(locked_) {
-        try { reset_clocks(); } catch (...) {}
+        log::warn("gpu", "clock still locked at close: reset");
+        try { reset_clocks(); } catch (const std::exception& e) {
+            log::error("gpu", std::string("reset at close failed: ") + e.what());
+        }
     }
     nvmlShutdown();
+    log::debug("gpu", "closed");
 }
 
 std::string NvmlGpu::name() {
@@ -109,20 +123,39 @@ double NvmlGpu::power_watts() {
     return mw / 1000.0;
 }
 
+int NvmlGpu::sm_clock_mhz() {
+    unsigned int mhz = 0;
+    check(nvmlDeviceGetClockInfo(dev_, NVML_CLOCK_SM, &mhz), "nvmlDeviceGetClockInfo");
+    return static_cast<int>(mhz);
+}
+
 void NvmlGpu::lock_clocks(int mhz) {
     if(mhz <= 0) throw std::invalid_argument("lock_clocks: mhz must be positive");
     auto m = static_cast<unsigned>(mhz);
-    check(nvmlDeviceSetGpuLockedClocks(dev_, m, m), "nvmlDeviceSetGpuLockedClocks");
+    try {
+        check(nvmlDeviceSetGpuLockedClocks(dev_, m, m), "nvmlDeviceSetGpuLockedClocks");
+    } catch (const std::exception& e) {
+        log::error("gpu", "lock " + std::to_string(mhz) + " MHz failed: " + e.what());
+        throw;
+    }
     locked_ = true;
+    log::info("gpu", "lock SM clock " + std::to_string(mhz) + " MHz");
 }
 
 void NvmlGpu::reset_clocks() {
-    check(nvmlDeviceResetGpuLockedClocks(dev_), "nvmlDeviceResetGpuLockedClocks");
+    try {
+        check(nvmlDeviceResetGpuLockedClocks(dev_), "nvmlDeviceResetGpuLockedClocks");
+    } catch (const std::exception& e) {
+        log::error("gpu", std::string("reset failed: ") + e.what());
+        throw;
+    }
     locked_ = false;
+    log::info("gpu", "reset SM clock to driver default");
 }
 
 int NvmlGpu::max_clock_mhz() { return max_mhz_; }
 int NvmlGpu::min_clock_mhz() { return min_mhz_; }
+std::vector<int> NvmlGpu::supported_clocks_mhz() { return supported_; }
 std::string NvmlGpu::bus_id() { return bus_id_; }
 
 } //namespace kairos

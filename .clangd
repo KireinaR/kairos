@@ -1,6 +1,0 @@
-CompileFlags:
-  Add:
-    - "-IC:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.3/include"
-    - "--cuda-path=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.3"
-    - "--cuda-gpu-arch=sm_86"
-    - "-D__CUDACC__"

@@ -1,4 +1,5 @@
 #include "kairos/state_file.hpp"
+#include "kairos/log.hpp"
 #include "kairos/names.hpp"
 
 #include <cstdlib>
@@ -25,7 +26,12 @@ std::optional<LockRecord> StateFile::read() const {
     std::ifstream in(path_);
     if(!in) return std::nullopt;
     LockRecord r;
-    if (!(in >> r.pid >> r.mhz)) return std::nullopt;
+    if (!(in >> r.pid >> r.mhz)) {
+        log::warn("state", "ignored a damaged file: " + path_);
+        return std::nullopt;
+    }
+    log::debug("state", "read pid " + std::to_string(r.pid) + ", " + std::to_string(r.mhz) +
+                            " MHz from " + path_);
     return r;
 }
 
@@ -36,11 +42,13 @@ void StateFile::write(const LockRecord& record) const {
     if (!out) throw std::runtime_error("cannot write " + path_);
     out << record.pid << ' ' << record.mhz << '\n';
     if (!out) throw std::runtime_error("cannot write " + path_);
+    log::debug("state", "wrote pid " + std::to_string(record.pid) + ", " +
+                            std::to_string(record.mhz) + " MHz to " + path_);
 }
 
 void StateFile::remove() const {
     std::error_code ec;
-    fs::remove(path_, ec);
+    if (fs::remove(path_, ec)) log::debug("state", "removed " + path_);
 }
 
 std::string default_state_dir() {

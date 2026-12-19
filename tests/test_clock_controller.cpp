@@ -3,6 +3,7 @@
 
 #include "fake_gpu.hpp"
 #include "kairos/clock_controller.hpp"
+#include "kairos/clocks.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -168,4 +169,26 @@ TEST_CASE("the default decode clock follows the GPU, not a fixed number") {
     gpu.scripted_max_mhz = 2800;
     ClockController c(gpu, {}, time.fn());
     CHECK(c.decode_mhz() == 1260);
+}
+
+TEST_CASE("nearest_supported picks the nearest step, the higher one on a tie") {
+    const std::vector<int> steps{900, 907, 915};
+    CHECK(kairos::nearest_supported(901, steps) == 900);
+    CHECK(kairos::nearest_supported(905, steps) == 907);
+    CHECK(kairos::nearest_supported(911, steps) == 915);  // tie: 907 and 915
+    CHECK(kairos::nearest_supported(100, steps) == 900);
+    CHECK(kairos::nearest_supported(5000, steps) == 915);
+    CHECK(kairos::nearest_supported(901, {}) == 901);
+}
+
+TEST_CASE("decode clock uses a supported step when the GPU reports them") {
+    kairos::FakeGpu gpu;
+    gpu.scripted_supported = {885, 892, 900, 907};
+    kairos::ClockController ctl(gpu);  // 45% of 2000 = 900
+    CHECK(ctl.decode_mhz() == 900);
+
+    kairos::FakeGpu gpu2;
+    gpu2.scripted_supported = {880, 910};
+    kairos::ClockController ctl2(gpu2);
+    CHECK(ctl2.decode_mhz() == 910);  // 900 is 20 from 880 and 10 from 910
 }

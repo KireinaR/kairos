@@ -14,6 +14,9 @@ public:
     bool fail_next_lock = false;
     int scripted_max_mhz = 2000;
     int scripted_min_mhz = 400;
+    std::vector<int> scripted_supported;  // empty: the GPU does not report them
+    int scripted_idle_mhz = 0;
+    int scripted_sm_mhz = 0;
 
     std::string name() override { return "FakeGpu"; }
     std::string bus_id() override { return scripted_bus_id; }
@@ -21,6 +24,8 @@ public:
     double power_watts() override { return scripted_power; }
     int max_clock_mhz() override { return scripted_max_mhz; }
     int min_clock_mhz() override { return scripted_min_mhz; }
+    int sm_clock_mhz() override { return scripted_sm_mhz; }
+    std::vector<int> supported_clocks_mhz() override { return scripted_supported; }
 
     void lock_clocks(int mhz) override {
         if(fail_next_lock) {
@@ -28,9 +33,13 @@ public:
             throw std::runtime_error("NVML_ERROR_NO_PERMISSION (fake)");
         }
         calls.push_back(mhz);
+        scripted_sm_mhz = mhz;
     }
 
-    void reset_clocks() override { calls.push_back(0); }
+    void reset_clocks() override {
+        calls.push_back(0); 
+        scripted_sm_mhz = scripted_idle_mhz;
+    }
 };
 
 } //namespace kairos

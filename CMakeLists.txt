@@ -8,7 +8,7 @@ option(KAIROS_WITH_NVML "Build the NVIDIA backend and the kairos program (needs 
 option(KAIROS_BUILD_TESTS "Build the unit tests (no GPU needed)" ON)
 
 # Core: pure logic, no GPU dependency
-add_library(kairos_core src/clock_controller.cpp src/shutdown.cpp src/owner_lock.cpp src/state_file.cpp src/console.cpp)
+add_library(kairos_core src/clock_controller.cpp src/shutdown.cpp src/owner_lock.cpp src/state_file.cpp src/console.cpp src/log.cpp)
 target_include_directories(kairos_core PUBLIC include)
 
 # NVIDIA backend and the kairos program
@@ -17,7 +17,7 @@ if(KAIROS_WITH_NVML)
 
     add_library(kairos_gpu_nvml src/nvml_gpu.cpp)
     target_include_directories(kairos_gpu_nvml PUBLIC include)
-    target_link_libraries(kairos_gpu_nvml PUBLIC CUDA::nvml)
+    target_link_libraries(kairos_gpu_nvml PUBLIC CUDA::nvml kairos_core)
 
     add_executable(kairos src/main.cpp)
     target_link_libraries(kairos PRIVATE kairos_core kairos_gpu_nvml)

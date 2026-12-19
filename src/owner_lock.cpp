@@ -1,4 +1,5 @@
 #include "kairos/owner_lock.hpp"
+#include "kairos/log.hpp"
 #include "kairos/names.hpp"
 
 #include <cerrno>
@@ -27,10 +28,12 @@ OwnerLock::OwnerLock(const std::string& bus_id) {
     }
     if(GetLastError() == ERROR_ALREADY_EXISTS) {
         CloseHandle(h);
+        log::debug("owner", "busy: " + name_);
         return;
     }
     handle_ = h;
     acquired_ = true;
+    log::debug("owner", "acquired " + name_);
 #else
 name_ = "/tmp/kairos-gpu-" + safe_name(bus_id) + ".lock";
     fd_ = open(name_.c_str(), O_RDWR | O_CREAT, 0644);
@@ -41,14 +44,19 @@ name_ = "/tmp/kairos-gpu-" + safe_name(bus_id) + ".lock";
         const int err = errno;
         close(fd_);
         fd_ = -1;
-        if (err == EWOULDBLOCK) return;  // another process owns this GPU
+        if (err == EWOULDBLOCK) {  // another process owns this GPU
+            log::debug("owner", "busy: " + name_);
+            return;
+        }
         throw std::runtime_error("flock failed for " + name_ + ": " + std::strerror(err));
     }
     acquired_ = true;
+    log::debug("owner", "acquired " + name_);
 #endif
 }
 
 OwnerLock::~OwnerLock() {
+    if (acquired_) log::debug("owner", "released " + name_);
 #ifdef _WIN32
     if (handle_ != nullptr) CloseHandle(static_cast<HANDLE>(handle_));
 #else

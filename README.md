@@ -97,6 +97,8 @@ The tests use a simulated GPU. They do not need a GPU or the CUDA Toolkit.
 
 On Windows, the program is at `build\Release\kairos.exe`.
 
+Add `-v` or `--verbose` to any command to show the log on the console.
+
 Kairos checks the values before it changes the GPU. The clock must be in the
 range that the GPU reports. The number of seconds must be more than 0.
 
@@ -108,6 +110,25 @@ During `kairos lock`, press Ctrl+C to stop early. Kairos then resets the clock.
 | 1         | Error (Kairos shows the cause) |
 | 2         | Another Kairos process controls the GPU |
 | 64        | The command line is not correct |
+
+## Logs
+
+Kairos writes every action to a log file: GPU calls, clock locks and resets,
+owner lock, state file and errors. Each line has a UTC timestamp, a level
+(`ERROR`, `WARN`, `INFO`, `DEBUG`) and the part of Kairos that wrote it:
+
+```
+2026-12-19T11:38:01.589Z INFO  lock     asked 901 MHz, nearest supported 900 MHz
+2026-12-19T11:38:01.589Z DEBUG owner    acquired Global\kairos-gpu-00000000_01_00_0
+```
+
+| Platform | Log file |
+|----------|----------|
+| Windows  | `%ProgramData%\kairos\kairos.log` |
+| Linux    | `/var/log/kairos.log` as root, else `~/.local/state/kairos/kairos.log` |
+
+When the file is larger than 1 MiB at start, Kairos moves it to `kairos.log.1`
+and starts a new file. If Kairos cannot open the file, it continues without it.
 
 ## Safety
 
