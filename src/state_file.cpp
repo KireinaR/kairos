@@ -12,6 +12,9 @@
 #define NOMINMAX
 #include <windows.h>
 #else
+#include <cerrno>
+#include <cstring>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -36,8 +39,7 @@ std::optional<LockRecord> StateFile::read() const {
 }
 
 void StateFile::write(const LockRecord& record) const {
-    std::error_code ec;
-    fs::create_directories(fs::path(path_).parent_path(), ec);
+    ensure_safe_dir(fs::path(path_).parent_path().string());
     std::ofstream out(path_, std::ios::trunc);
     if (!out) throw std::runtime_error("cannot write " + path_);
     out << record.pid << ' ' << record.mhz << '\n';
@@ -56,7 +58,28 @@ std::string default_state_dir() {
     char* base = std::getenv("ProgramData");
     return (fs::path(base ? base : "C:\\ProgramData") / "kairos").string();
 #else
-    return "/tmp";
+    return "/run/kairos";
+#endif
+}
+
+void ensure_safe_dir(const std::string& dir) {
+#ifdef _WIN32
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (ec) throw std::runtime_error("cannot create " + dir + ": " + ec.message());
+#else
+    if (mkdir(dir.c_str(), 0755) != 0 && errno != EEXIST)
+        throw std::runtime_error("cannot create " + dir + ": " + std::strerror(errno));
+
+    struct stat st{};
+    if (lstat(dir.c_str(), &st) != 0)
+        throw std::runtime_error("cannot check " + dir + ": " + std::strerror(errno));
+    if (!S_ISDIR(st.st_mode))
+        throw std::runtime_error(dir + " is not a folder (it can be a link): not safe");
+    if (st.st_uid != 0 && st.st_uid != geteuid())
+        throw std::runtime_error(dir + " is owned by another user: not safe");
+    if (st.st_mode & (S_IWGRP | S_IWOTH))
+        throw std::runtime_error(dir + " is writable by other users: not safe");
 #endif
 }
 

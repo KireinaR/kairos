@@ -1,6 +1,7 @@
 #include "kairos/owner_lock.hpp"
 #include "kairos/log.hpp"
 #include "kairos/names.hpp"
+#include "kairos/state_file.hpp"
 
 #include <cerrno>
 #include <cstring>
@@ -35,8 +36,22 @@ OwnerLock::OwnerLock(const std::string& bus_id) {
     acquired_ = true;
     log::debug("owner", "acquired " + name_);
 #else
-name_ = "/tmp/kairos-gpu-" + safe_name(bus_id) + ".lock";
-    fd_ = open(name_.c_str(), O_RDWR | O_CREAT, 0644);
+    const std::string dir = default_state_dir();
+    name_ = dir + "/kairos-gpu-" + safe_name(bus_id) + ".lock";
+
+    if (geteuid() == 0) {
+        ensure_safe_dir(dir);
+        fd_ = open(name_.c_str(), O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+    } else {
+        // A normal user cannot create files in /run/kairos. It can only check
+        // a lock file that root made. No file means no Kairos owns the GPU.
+        fd_ = open(name_.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd_ < 0 && errno == ENOENT) {
+            acquired_ = true;
+            log::debug("owner", "free (no lock file): " + name_);
+            return;
+        }
+    }
     if (fd_ < 0) {
         throw std::runtime_error("cannot open " + name_ + ": " + std::strerror(errno));
     }

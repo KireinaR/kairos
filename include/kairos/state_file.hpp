@@ -33,7 +33,14 @@ private:
 };
 
 // The folder for state files on this platform.
+// Windows: %ProgramData%\kairos   Linux: /run/kairos
 std::string default_state_dir();
+
+// Make sure dir exists and is safe to write in. On Linux: create it as root
+// with mode 0755, then check that it is a real folder (not a link), owned by
+// root  or by this user and not writable by other users. Throws std::runtime_error if not.
+// On Windows: create it if missing.
+void ensure_safe_dir(const std::string& dir);
 
 // The ID of this process.
 long current_pid();
