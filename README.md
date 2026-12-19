@@ -1,12 +1,35 @@
+<div align="center">
+
 # Kairos
 
+**Phase-aware GPU clock control for local LLM inference on NVIDIA GPUs.**
+
 [![CI](https://github.com/KireinaR/kairos/actions/workflows/ci.yml/badge.svg)](https://github.com/KireinaR/kairos/actions/workflows/ci.yml)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
+![NVIDIA NVML](https://img.shields.io/badge/NVIDIA-NVML-76B900?logo=nvidia&logoColor=white)
+![CMake](https://img.shields.io/badge/CMake-3.20%2B-064F8C?logo=cmake&logoColor=white)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-555555)
+![Status](https://img.shields.io/badge/status-early%20development-B8A6FF)
 
-Phase-aware GPU clock control for local LLM inference on NVIDIA GPUs.
+[Overview](#overview) · [Features](#current-features) · [Build](#build) · [Use](#use) · [Safety](#safety) · [Limits](#supported-configurations-and-limits)
 
-> **Status: early development.** Kairos reads the GPU state, and locks and
-> resets the SM clock safely. Kairos is not connected to an inference engine,
-> and it does not measure energy.
+</div>
+
+> [!NOTE]
+> **Early development.** Kairos reads the GPU state, and locks and resets the
+> SM clock safely. Kairos is not connected to an inference engine yet, and it
+> does not measure energy yet.
+
+```
+  +---------------------------------------------------------------------------+
+  | kairos 0.1.0                                                        GPU 0 |
+  +===========================================================================+
+  | Name      NVIDIA GeForce RTX 3050 Laptop GPU | Bus ID    00000000:01:00.0 |
+  |----------------------------------------------+----------------------------|
+  | SM clock  210 MHz                            | Lockable  405 - 2100 MHz   |
+  | Power     4.9 W                              | Steps     114 clocks       |
+  +---------------------------------------------------------------------------+
+```
 
 ## Overview
 
@@ -35,16 +58,36 @@ too slow, the total energy can increase.
 
 ## Current features
 
-- Read the GPU name, the power, and the SM clock limits (maximum, and minimum
-  at the highest memory clock) through NVML.
-- Lock the SM clock and reset it to the driver default.
-- Clock controller: finds the phase from the batch size, locks the decode
-  clock, and limits how often it locks. It calculates the decode clock from
-  the limits of the GPU. It does not use fixed clock values.
-- Reset of the clock on normal exit, on Ctrl+C and when the console window
-  closes. After a crash, reset at the next start.
+**GPU control**
+
+- Reads the GPU name, the power, the current SM clock, the SM clock limits and
+  the list of supported clocks through NVML.
+- Locks the SM clock and resets it to the driver default. A requested clock
+  goes to the nearest supported clock.
+- After a lock, reads the real clock until it settles, and shows the time.
+  A warning shows only for a real limit (power or temperature).
+
+**Clock controller**
+
+- Finds the phase from the batch size, locks the decode clock and limits how
+  often it switches.
+- Calculates the decode clock from the limits of the GPU. It does not use
+  fixed clock values.
+
+**Safety**
+
+- Resets the clock on normal exit, on Ctrl+C and when the console window
+  closes. After a crash, resets at the next start.
 - One controller for each GPU: a second Kairos process does not change the
   clock.
+- On Linux, keeps its lock and state files in a folder that only root can
+  write, and does not follow links.
+
+**Tools**
+
+- Commands: `status`, `lock`, `reset`, with clear errors and exit codes.
+- A log file with UTC timestamps for every action. `-v` shows it on the
+  console.
 - Unit tests that do not need a GPU. CI builds and runs them on Linux and
   Windows.
 
