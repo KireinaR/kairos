@@ -7,7 +7,7 @@
 [![CI](https://github.com/KireinaR/kairos/actions/workflows/ci.yml/badge.svg)](https://github.com/KireinaR/kairos/actions/workflows/ci.yml)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
 ![NVIDIA NVML](https://img.shields.io/badge/NVIDIA-NVML-76B900?logo=nvidia&logoColor=white)
-![CMake](https://img.shields.io/badge/CMake-3.20%2B-064F8C?logo=cmake&logoColor=white)
+![CMake](https://img.shields.io/badge/CMake-3.24%2B-064F8C?logo=cmake&logoColor=white)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-555555)
 ![Status](https://img.shields.io/badge/status-early%20development-B8A6FF)
 
@@ -95,7 +95,7 @@ too slow, the total energy can increase.
 
 - An NVIDIA GPU and driver.
 - The CUDA Toolkit (for NVML).
-- CMake 3.20 or later.
+- CMake 3.24 or later.
 - A C++17 compiler. On Windows, use MSVC.
 - Administrator rights to lock the clock.
 
@@ -119,6 +119,36 @@ cmake --build build
 
 To build only the core and the tests on a computer without the CUDA Toolkit,
 add `-DKAIROS_WITH_NVML=OFF` to the first command.
+
+Kairos builds its CUDA code for the GPU in the computer. To build for other
+GPUs, add for example `-DCMAKE_CUDA_ARCHITECTURES="75;86;89"`.
+
+### If CMake reports "CUDA compiler not found" on Windows
+
+The Visual Studio generator needs the CUDA files for Visual Studio. The CUDA
+installer adds them only to the Visual Studio versions that it knows. If your
+Visual Studio is newer than your CUDA Toolkit, do one of these:
+
+- Copy the files. Run this in PowerShell as an administrator:
+
+  ```powershell
+  $vc = Get-ChildItem "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Microsoft\VC" -Directory | Select-Object -Last 1
+  Copy-Item "$env:CUDA_PATH\extras\visual_studio_integration\MSBuildExtensions\*" "$($vc.FullName)\BuildCustomizations\"
+  ```
+
+  Change `18\BuildTools` if your Visual Studio is in a different folder (for
+  example `18\Community`).
+
+- Or use Ninja from a Developer PowerShell for Visual Studio. Ninja does not
+  need these files. The program is then at `build\kairos.exe`.
+
+  ```
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+  cmake --build build
+  ```
+
+If `nvcc` reports "unsupported Microsoft Visual Studio version", add
+`-DCMAKE_CUDA_FLAGS="-allow-unsupported-compiler"` to the configure command.
 
 ## Test
 

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.24)
 project(kairos VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -23,12 +23,36 @@ target_include_directories(kairos_core PUBLIC include)
 if(KAIROS_WITH_NVML)
     find_package(CUDAToolkit REQUIRED)
 
+    # Build the CUDA code for the GPU in this computer, unless the user sets
+    # -DCMAKE_CUDA_ARCHITECTURES=... (for example to build for other GPUs).
+    if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+        set(CMAKE_CUDA_ARCHITECTURES native)
+    endif()
+    # Check first, so a missing CUDA setup gives a clear message and not
+    # CMake's general "No CUDA toolset found".
+    include(CheckLanguage)
+    check_language(CUDA)
+    if(NOT CMAKE_CUDA_COMPILER)
+        message(FATAL_ERROR
+            "CUDA compiler not found for the generator \"${CMAKE_GENERATOR}\".\n"
+            "Visual Studio generator: copy the CUDA files from\n"
+            "  <CUDA>/extras/visual_studio_integration/MSBuildExtensions\n"
+            "to <Visual Studio>/MSBuild/Microsoft/VC/<version>/BuildCustomizations\n"
+            "or use the Ninja generator (-G Ninja) from a Developer PowerShell.\n"
+            "To build without CUDA: -DKAIROS_WITH_NVML=OFF")
+    endif()
+    enable_language(CUDA)
+
+    # GPU load kernels for the benchmarks
+    add_library(kairos_load src/profiler/load.cu)
+    target_include_directories(kairos_load PUBLIC include)
+
     add_library(kairos_gpu_nvml src/device/nvml_gpu.cpp)
     target_include_directories(kairos_gpu_nvml PUBLIC include)
     target_link_libraries(kairos_gpu_nvml PUBLIC CUDA::nvml kairos_core)
 
     add_executable(kairos src/tools/main.cpp)
-    target_link_libraries(kairos PRIVATE kairos_core kairos_gpu_nvml)
+    target_link_libraries(kairos PRIVATE kairos_core kairos_gpu_nvml kairos_load)
     target_compile_definitions(kairos PRIVATE KAIROS_VERSION="${PROJECT_VERSION}")
 endif()
 
