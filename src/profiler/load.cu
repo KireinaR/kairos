@@ -1,4 +1,5 @@
 #include "kairos/profiler/load.hpp"
+#include "kairos/common/error.hpp"
 
 #include <cuda_runtime.h>
 
@@ -12,8 +13,9 @@ namespace kairos {
 namespace {
 
 void check(cudaError_t e, const char* what) {
-    if(e != cudaSuccess)
-        throw std::runtime_error(std::string(what) + ": " + cudaGetErrorString(e));
+    if (e != cudaSuccess)
+        throw Error(Code::LoadCuda, std::string("CUDA failed in the GPU load: ") + what,
+                    std::string(cudaGetErrorName(e)) + " (" + cudaGetErrorString(e) + ")");
 }
 
 // Work per thread in one compute launch
@@ -64,7 +66,9 @@ GpuLoad::GpuLoad(LoadKind kind, int device) : kind_(kind), device_(device) {
             std::size_t bytes = std::max<std::size_t>(std::size_t(p.l2CacheSize) * 32, 64u << 20);
             bytes = std::min(bytes, free_b / 4);
             elems_ = bytes / sizeof(float);
-            if(elems_ == 0) throw std::runtime_error("not enough GPU memory for load");
+            if(elems_ == 0)
+                throw Error(Code::LoadMemory, "cannot start the memory load",
+                            "not enough free GPU memory", "close other programs that use the GPU");
 
             check(cudaMalloc(&a_, elems_ * sizeof(float)), "cudaMalloc");
             check(cudaMalloc(&b_, elems_ * sizeof(float)), "cudaMalloc");
@@ -95,6 +99,8 @@ void GpuLoad::run() {
             check(cudaDeviceSynchronize(), "kernel");
             launches_.fetch_add(1);
         }
+    } catch(const Error& e) {
+        error_ = std::string(e.what()) + ": " + e.cause();
     } catch(const std::exception& e) {
         error_ = e.what();
     }

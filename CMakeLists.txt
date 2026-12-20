@@ -10,11 +10,13 @@ option(KAIROS_BUILD_TESTS "Build the unit tests (no GPU needed)" ON)
 # Core: pure logic, no GPU dependency
 add_library(kairos_core
     src/common/console.cpp
+    src/common/error.cpp
     src/common/log.cpp
     src/dvfs/clock_controller.cpp
     src/platform/owner_lock.cpp
     src/platform/shutdown.cpp
     src/platform/state_file.cpp
+    src/profiler/energy_meter.cpp
     src/profiler/sensor.cpp
 )
 target_include_directories(kairos_core PUBLIC include)
@@ -67,8 +69,9 @@ if(KAIROS_BUILD_TESTS)
     FetchContent_MakeAvailable(doctest)
 
     enable_testing()
-    add_executable(kairos_tests tests/test_clock_controller.cpp tests/test_state_file.cpp tests/test_sensor.cpp)
+    add_executable(kairos_tests tests/test_clock_controller.cpp tests/test_state_file.cpp tests/test_sensor.cpp tests/test_errors.cpp)
     target_include_directories(kairos_tests PRIVATE tests)
+    target_compile_definitions(kairos_tests PRIVATE KAIROS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_link_libraries(kairos_tests PRIVATE kairos_core doctest::doctest)
     add_test(NAME kairos_tests COMMAND kairos_tests)
 endif()

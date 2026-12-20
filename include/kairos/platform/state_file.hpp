@@ -19,7 +19,7 @@ public:
 
     // The record, or nothing if there is no file or the file is not valid.
     std::optional<LockRecord> read() const;
-    // Write the record. Throws std::runtime_error on failure.
+    // Write the record. Throws kairos::Error on failure.
     void write(const LockRecord& record) const;
 
     // Remove the file. No error if there is no file.
@@ -38,7 +38,7 @@ std::string default_state_dir();
 
 // Make sure dir exists and is safe to write in. On Linux: create it as root
 // with mode 0755, then check that it is a real folder (not a link), owned by
-// root  or by this user and not writable by other users. Throws std::runtime_error if not.
+// root or by this user and not writable by other users. Throws kairos::Error if not.
 // On Windows: create it if missing.
 void ensure_safe_dir(const std::string& dir);
 

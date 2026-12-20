@@ -1,7 +1,7 @@
 #include "kairos/device/nvml_gpu.hpp"
+#include "kairos/common/error.hpp"
 #include "kairos/common/log.hpp"
 #include <nvml.h>
-#include <stdexcept>
 #include <string>
 #include <algorithm>
 #include <vector>
@@ -10,40 +10,61 @@ namespace kairos {
 
 namespace {
 
-// Short advice for the errors that users can fix. Empty if there is none.
-const char* hint(nvmlReturn_t r) {
+// What the user can do about an NVML error. Empty if there is nothing.
+const char* fix_for(nvmlReturn_t r) {
     switch(r) {
 #ifdef _WIN32
-        case NVML_ERROR_NO_PERMISSION:     return "Run as administrator.";
+        case NVML_ERROR_NO_PERMISSION:     return "run the terminal as administrator";
 #else
-        case NVML_ERROR_NO_PERMISSION:     return "Run with sudo.";
+        case NVML_ERROR_NO_PERMISSION:     return "run with sudo";
 #endif
-        case NVML_ERROR_NOT_SUPPORTED:     return "This GPU or driver does not allow this operation.";
-        case NVML_ERROR_DRIVER_NOT_LOADED: return "The NVIDIA driver is not running.";
-        case NVML_ERROR_LIBRARY_NOT_FOUND: return "NVML not found. Install the NVIDIA driver.";
-        case NVML_ERROR_INVALID_ARGUMENT:  return "Check the GPU index or the clock value.";
-        case NVML_ERROR_GPU_IS_LOST:       return "The GPU stopped responding. Restart the computer.";
+        case NVML_ERROR_NOT_SUPPORTED:     return "this GPU or driver does not allow this operation";
+        case NVML_ERROR_DRIVER_NOT_LOADED: return "start or reinstall the NVIDIA driver";
+        case NVML_ERROR_LIBRARY_NOT_FOUND: return "install the NVIDIA driver (it contains NVML)";
+        case NVML_ERROR_GPU_IS_LOST:       return "the GPU stopped responding: restart the computer";
         default:                           return "";
     }
 }
 
-void check(nvmlReturn_t r, const char* what) {
+// The name of an NVML code, for example NVML_ERROR_NO_PERMISSION. Names can be
+// searched; nvmlErrorString() gives only a sentence.
+std::string nvml_name(nvmlReturn_t r) {
+    switch(r) {
+        case NVML_ERROR_UNINITIALIZED:     return "NVML_ERROR_UNINITIALIZED";
+        case NVML_ERROR_INVALID_ARGUMENT:  return "NVML_ERROR_INVALID_ARGUMENT";
+        case NVML_ERROR_NOT_SUPPORTED:     return "NVML_ERROR_NOT_SUPPORTED";
+        case NVML_ERROR_NO_PERMISSION:     return "NVML_ERROR_NO_PERMISSION";
+        case NVML_ERROR_NOT_FOUND:         return "NVML_ERROR_NOT_FOUND";
+        case NVML_ERROR_INSUFFICIENT_SIZE: return "NVML_ERROR_INSUFFICIENT_SIZE";
+        case NVML_ERROR_DRIVER_NOT_LOADED: return "NVML_ERROR_DRIVER_NOT_LOADED";
+        case NVML_ERROR_TIMEOUT:           return "NVML_ERROR_TIMEOUT";
+        case NVML_ERROR_LIBRARY_NOT_FOUND: return "NVML_ERROR_LIBRARY_NOT_FOUND";
+        case NVML_ERROR_GPU_IS_LOST:       return "NVML_ERROR_GPU_IS_LOST";
+        case NVML_ERROR_UNKNOWN:           return "NVML_ERROR_UNKNOWN";
+        default:                           return "NVML error " + std::to_string(static_cast<int>(r));
+    }
+}
+
+// Throws a kairos::Error if r is not success.
+//   code, message: what Kairos was doing (for example LockFailed, "cannot lock ...")
+//   call:          the NVML function, for the cause line
+void check(nvmlReturn_t r, Code code, const std::string& message, const char* call) {
     if(r == NVML_SUCCESS) return;
-    std::string msg = std::string(what) + ": " + nvmlErrorString(r);
-    const std::string h = hint(r);
-    if(!h.empty()) msg += ". " + h;
-    throw std::runtime_error(msg);
+    throw Error(code, message,
+                nvml_name(r) + " in " + call + " (" + nvmlErrorString(r) + ")",
+                fix_for(r));
 }
 
 std::string query_bus_id(nvmlDevice_t dev) {
     nvmlPciInfo_t pci{};
-    check(nvmlDeviceGetPciInfo(dev, &pci), "nvmlDeviceGetPciInfo");
+    check(nvmlDeviceGetPciInfo(dev, &pci), Code::GpuQuery, "cannot read the PCI bus ID", "nvmlDeviceGetPciInfo");
     return pci.busId;
 }
 
 int query_max_mhz(nvmlDevice_t dev) {
     unsigned int mhz = 0;
-    check(nvmlDeviceGetMaxClockInfo(dev, NVML_CLOCK_SM, &mhz), "nvmlDeviceGetMaxClockInfo");
+    check(nvmlDeviceGetMaxClockInfo(dev, NVML_CLOCK_SM, &mhz), Code::GpuQuery,
+          "cannot read the maximum SM clock", "nvmlDeviceGetMaxClockInfo");
     return static_cast<int>(mhz);
 }
 
@@ -58,7 +79,8 @@ std::vector<int> query_supported(nvmlDevice_t dev) {
         r = nvmlDeviceGetSupportedMemoryClocks(dev, &n, mem.data());
     }
     if(r == NVML_ERROR_NOT_SUPPORTED) return {};
-    check(r, "nvmlDeviceGetSupportedMemoryClocks");
+    check(r, Code::GpuQuery, "cannot read the supported memory clocks",
+          "nvmlDeviceGetSupportedMemoryClocks");
     if(n == 0) return {};
     mem.resize(n);
     const unsigned int top_mem = *std::max_element(mem.begin(), mem.end());
@@ -71,7 +93,8 @@ std::vector<int> query_supported(nvmlDevice_t dev) {
         r = nvmlDeviceGetSupportedGraphicsClocks(dev, top_mem, &n, sm.data());
     }
     if(r == NVML_ERROR_NOT_SUPPORTED) return {};
-    check(r, "nvmlDeviceGetSupportedGraphicsClocks");
+    check(r, Code::GpuQuery, "cannot read the supported SM clocks",
+          "nvmlDeviceGetSupportedGraphicsClocks");
     sm.resize(n);
 
     std::vector<int> out(sm.begin(), sm.end());
@@ -83,28 +106,38 @@ std::vector<int> query_supported(nvmlDevice_t dev) {
 } //namespace
 
 NvmlGpu::NvmlGpu(unsigned index) {
-    check(nvmlInit_v2(), "nvmlInit");
+    check(nvmlInit_v2(), Code::NvmlStart, "cannot start NVML", "nvmlInit_v2");
     try {
-        check(nvmlDeviceGetHandleByIndex_v2(index, &dev_), "nvmlDeviceGetHandleByIndex");
+        check(nvmlDeviceGetHandleByIndex_v2(index, &dev_), Code::NoGpu,
+              "cannot open GPU " + std::to_string(index), "nvmlDeviceGetHandleByIndex_v2");
         bus_id_ = query_bus_id(dev_);
         max_mhz_ = query_max_mhz(dev_);
         supported_ = query_supported(dev_);
         min_mhz_ = supported_.empty() ? 0 : supported_.front();
-        log::debug("gpu", "open index " + std::to_string(index) + ", bus " + bus_id_ +
-                              ", SM " + std::to_string(min_mhz_) + "-" + std::to_string(max_mhz_) +
-                              " MHz, " + std::to_string(supported_.size()) + " supported clocks");
-    } catch (const std::exception& e) {
-        log::error("gpu", std::string("open failed: ") + e.what());
-        nvmlShutdown();
+        // Name, driver and NVML version, so every log line can be tied to the
+        // GPU and driver that produced it. Not fatal if one is missing.
+        char name[NVML_DEVICE_NAME_V2_BUFFER_SIZE] = "";
+        char driver[NVML_SYSTEM_DRIVER_VERSION_BUFFER_SIZE] = "";
+        char nvml[NVML_SYSTEM_NVML_VERSION_BUFFER_SIZE] = "";
+        if (nvmlDeviceGetName(dev_, name, sizeof(name)) != NVML_SUCCESS) name[0] = '\0';
+        if (nvmlSystemGetDriverVersion(driver, sizeof(driver)) != NVML_SUCCESS) driver[0] = '\0';
+        if (nvmlSystemGetNVMLVersion(nvml, sizeof(nvml)) != NVML_SUCCESS) nvml[0] = '\0';
+        log::info("gpu", "opened", {{"index", index}, {"name", name}, {"bus", bus_id_},
+                                    {"driver", driver}, {"nvml", nvml}, {"min_mhz", min_mhz_},
+                                    {"max_mhz", max_mhz_}, {"steps", supported_.size()}});
+    } catch (...) {
+        nvmlShutdown();  // main() logs and shows the error
         throw;
     }
 }
 
 NvmlGpu::~NvmlGpu() {
     if(locked_) {
-        log::warn("gpu", "clock still locked at close: reset");
-        try { reset_clocks(); } catch (const std::exception& e) {
-            log::error("gpu", std::string("reset at close failed: ") + e.what());
+        log::warn("gpu", "clock still locked at close, resetting");
+        try {
+            reset_clocks();
+        } catch (const Error& e) {
+            log::error("gpu", e.what(), {{"code", code_str(e.code())}, {"cause", e.cause()}});
         }
     }
     nvmlShutdown();
@@ -113,13 +146,15 @@ NvmlGpu::~NvmlGpu() {
 
 std::string NvmlGpu::name() {
     char buf[NVML_DEVICE_NAME_V2_BUFFER_SIZE];
-    check(nvmlDeviceGetName(dev_, buf, sizeof(buf)), "nvmlDeviceGetName");
+    check(nvmlDeviceGetName(dev_, buf, sizeof(buf)), Code::GpuQuery, "cannot read the GPU name",
+          "nvmlDeviceGetName");
     return buf;
 }
 
 double NvmlGpu::power_watts() {
     unsigned int mw = 0;
-    check(nvmlDeviceGetPowerUsage(dev_, &mw), "nvmlDeviceGetPowerUsage");
+    check(nvmlDeviceGetPowerUsage(dev_, &mw), Code::GpuQuery, "cannot read the GPU power",
+          "nvmlDeviceGetPowerUsage");
     return mw / 1000.0;
 }
 
@@ -130,8 +165,9 @@ std::optional<double> NvmlGpu::power_instant_watts() {
     const nvmlReturn_t r = nvmlDeviceGetFieldValues(dev_, 1, &fv);
     if (r == NVML_ERROR_NOT_SUPPORTED || fv.nvmlReturn == NVML_ERROR_NOT_SUPPORTED)
         return std::nullopt;
-    check(r, "nvmlDeviceGetFieldValues");
-    check(fv.nvmlReturn, "NVML_FI_DEV_POWER_INSTANT");
+    check(r, Code::GpuQuery, "cannot read the instant power", "nvmlDeviceGetFieldValues");
+    check(fv.nvmlReturn, Code::GpuQuery, "cannot read the instant power",
+          "nvmlDeviceGetFieldValues(NVML_FI_DEV_POWER_INSTANT)");
     return fv.value.uiVal / 1000.0;  // milliwatts
 #else
     return std::nullopt;  // nvml.h is too old to know this field
@@ -142,36 +178,30 @@ std::optional<std::uint64_t> NvmlGpu::energy_mj() {
     unsigned long long mj = 0;
     const nvmlReturn_t r = nvmlDeviceGetTotalEnergyConsumption(dev_, &mj);
     if (r == NVML_ERROR_NOT_SUPPORTED) return std::nullopt;
-    check(r, "nvmlDeviceGetTotalEnergyConsumption");
+    check(r, Code::GpuQuery, "cannot read the energy counter", "nvmlDeviceGetTotalEnergyConsumption");
     return static_cast<std::uint64_t>(mj);
 }
 
 int NvmlGpu::sm_clock_mhz() {
     unsigned int mhz = 0;
-    check(nvmlDeviceGetClockInfo(dev_, NVML_CLOCK_SM, &mhz), "nvmlDeviceGetClockInfo");
+    check(nvmlDeviceGetClockInfo(dev_, NVML_CLOCK_SM, &mhz), Code::GpuQuery,
+          "cannot read the SM clock", "nvmlDeviceGetClockInfo");
     return static_cast<int>(mhz);
 }
 
 void NvmlGpu::lock_clocks(int mhz) {
-    if(mhz <= 0) throw std::invalid_argument("lock_clocks: mhz must be positive");
+    if(mhz <= 0)
+        throw Error(Code::Internal, "lock_clocks() called with " + std::to_string(mhz) + " MHz");
     auto m = static_cast<unsigned>(mhz);
-    try {
-        check(nvmlDeviceSetGpuLockedClocks(dev_, m, m), "nvmlDeviceSetGpuLockedClocks");
-    } catch (const std::exception& e) {
-        log::error("gpu", "lock " + std::to_string(mhz) + " MHz failed: " + e.what());
-        throw;
-    }
+    check(nvmlDeviceSetGpuLockedClocks(dev_, m, m), Code::LockFailed,
+          "cannot lock the SM clock to " + std::to_string(mhz) + " MHz", "nvmlDeviceSetGpuLockedClocks");
     locked_ = true;
-    log::info("gpu", "lock SM clock " + std::to_string(mhz) + " MHz");
+    log::info("gpu", "locked SM clock", {{"mhz", mhz}});
 }
 
 void NvmlGpu::reset_clocks() {
-    try {
-        check(nvmlDeviceResetGpuLockedClocks(dev_), "nvmlDeviceResetGpuLockedClocks");
-    } catch (const std::exception& e) {
-        log::error("gpu", std::string("reset failed: ") + e.what());
-        throw;
-    }
+    check(nvmlDeviceResetGpuLockedClocks(dev_), Code::ResetFailed,
+          "cannot reset the SM clock to the driver default", "nvmlDeviceResetGpuLockedClocks");
     locked_ = false;
     log::info("gpu", "reset SM clock to driver default");
 }

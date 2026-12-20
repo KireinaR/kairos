@@ -1,5 +1,6 @@
 #include "kairos/dvfs/clocks.hpp"
 #include "kairos/common/console.hpp"
+#include "kairos/common/error.hpp"
 #include "kairos/common/log.hpp"
 #include "kairos/device/nvml_gpu.hpp"
 #include "kairos/platform/owner_lock.hpp"
@@ -32,6 +33,8 @@ namespace {
 
 namespace term = kairos::term;
 namespace klog = kairos::log;
+using kairos::Code;
+using kairos::Error;
 
 // Exit codes.
 constexpr int kOk = 0;
@@ -51,10 +54,13 @@ struct Args {
     bool verbose = false;
 };
 
-// A mistake in the command line. main() prints the usage text after it.
-struct UsageError : std::runtime_error {
-    using std::runtime_error::runtime_error;
-};
+// The exit code for an error: 64 for the command line, 2 for "busy", else 1.
+int exit_code_for(Code c) {
+    const int n = static_cast<int>(c);
+    if (n >= 100 && n < 200) return kUsage;
+    if (c == Code::Busy) return kBusy;
+    return kError;
+}
 
 // Reads a whole decimal number. "abc" or "900x" is an error, not a silent 0.
 int parse_int(const std::string& text, const char* what) {
@@ -62,7 +68,8 @@ int parse_int(const std::string& text, const char* what) {
     errno = 0;
     const long v = std::strtol(text.c_str(), &end, 10);
     if (text.empty() || *end != '\0' || errno == ERANGE || v < INT_MIN || v > INT_MAX)
-        throw UsageError(std::string(what) + " must be a whole number, got \"" + text + "\"");
+        throw Error(Code::NotANumber, std::string(what) + " must be a whole number",
+                    "got \"" + text + "\"");
     return static_cast<int>(v);
 }
 
@@ -82,29 +89,37 @@ Args parse_args(int argc, char** argv) {
     const std::size_t extra = words.size() - 1;
 
     if (cmd == "status") {
-        if (extra != 0) throw UsageError("status takes no arguments");
+        if (extra != 0) throw Error(Code::ArgumentCount, "status takes no arguments");
         a.cmd = Command::Status;
     } else if (cmd == "lock") {
-        if (extra < 1 || extra > 2) throw UsageError("lock needs <MHz> and an optional [seconds]");
+        if (extra < 1 || extra > 2)
+            throw Error(Code::ArgumentCount, "lock needs <MHz> and an optional [seconds]");
         a.cmd = Command::Lock;
         a.mhz = parse_int(words[1], "MHz");
         if (extra == 2) a.secs = parse_int(words[2], "seconds");
-        if (a.secs <= 0) throw UsageError("seconds must be more than 0");
+        if (a.secs <= 0)
+            throw Error(Code::OutOfRange, "seconds must be more than 0",
+                        "got " + std::to_string(a.secs));
     } else if (cmd == "reset") {
-        if (extra != 0) throw UsageError("reset takes no arguments");
+        if (extra != 0) throw Error(Code::ArgumentCount, "reset takes no arguments");
         a.cmd = Command::Reset;
     } else if (cmd == "bench") {
-        if (extra < 1 || words[1] != "sensor") throw UsageError("bench needs a test: sensor");
-        if (extra > 2) throw UsageError("bench sensor takes an optional [seconds]");
+        if (extra < 1 || words[1] != "sensor")
+            throw Error(Code::UnknownCommand, "bench needs a test name", "", "kairos bench sensor");
+        if (extra > 2)
+            throw Error(Code::ArgumentCount, "bench sensor takes an optional [seconds]");
         a.cmd = Command::BenchSensor;
         if (extra == 2) a.secs = parse_int(words[2], "seconds");
-        if (a.secs <= 0) throw UsageError("seconds must be more than 0");
+        if (a.secs <= 0)
+            throw Error(Code::OutOfRange, "seconds must be more than 0",
+                        "got " + std::to_string(a.secs));
     } else if (cmd == "help" || cmd == "-h" || cmd == "--help") {
         a.cmd = Command::Help;
     } else if (cmd == "version" || cmd == "--version") {
         a.cmd = Command::Version;
     } else {
-        throw UsageError("unknown command \"" + cmd + "\"");
+        throw Error(Code::UnknownCommand, "unknown command \"" + cmd + "\"", "",
+                    "run \"kairos help\" for the commands");
     }
     return a;
 }
@@ -161,11 +176,37 @@ void print_gpu(kairos::NvmlGpu& gpu) {
     row("SM clock", std::to_string(gpu.sm_clock_mhz()) + " MHz");
 }
 
-void print_busy(const kairos::OwnerLock& owner) {
-    std::cerr << "  " << term::yellow() << "[busy]" << term::reset()
-              << "  another Kairos process controls this GPU\n"
-              << "          " << term::dim() << "lock: " << owner.name() << term::reset()
-              << "\n";
+// An error or a warning, in this layout:
+//
+//   error[KRS-204]: cannot lock the SM clock to 900 MHz
+//     cause: NVML_ERROR_NO_PERMISSION in nvmlDeviceSetGpuLockedClocks
+//       fix: run the terminal as administrator
+//
+// Only the first word has a colour: red for an error, yellow for a warning.
+// The message is bold. Cause and fix are plain and shown only if not empty.
+void print_diag(bool warning, Code code, const std::string& message, const std::string& cause,
+                const std::string& fix) {
+    std::cout.flush();
+    std::cerr << "  " << term::bold() << (warning ? term::yellow() : term::red())
+              << (warning ? "warning" : "error") << "[" << kairos::code_str(code) << "]:"
+              << term::reset() << " " << term::bold() << message << term::reset() << "\n";
+    if (!cause.empty()) std::cerr << "    cause: " << cause << "\n";
+    if (!fix.empty()) std::cerr << "      fix: " << fix << "\n";
+}
+
+void print_error(const Error& e) { print_diag(false, e.code(), e.what(), e.cause(), e.fix()); }
+
+// A warning: shown and logged with its code. Kairos continues.
+void warn(const char* comp, Code code, const std::string& message, const std::string& cause = "",
+          const std::string& fix = "") {
+    klog::warn(comp, message, {{"code", kairos::code_str(code)}, {"cause", cause}});
+    print_diag(true, code, message, cause, fix);
+}
+
+// Another Kairos process owns the GPU: stop with code KRS-301 (exit code 2).
+[[noreturn]] void throw_busy(const kairos::OwnerLock& owner) {
+    throw Error(Code::Busy, "another Kairos process controls this GPU", "owner lock " + owner.name(),
+                "wait until it stops, or stop it with Ctrl+C");
 }
 
 std::string fixed(double v, int decimals) {
@@ -292,7 +333,7 @@ int cmd_status(kairos::NvmlGpu& gpu) {
     box.pair({"Power", fixed1(watts) + " W"},
              {"Steps", supported.empty() ? std::string("not reported")
                                          : std::to_string(supported.size()) + " clocks"});
-    klog::info("status", "SM " + std::to_string(clock) + " MHz, power " + fixed1(watts) + " W");
+    klog::info("status", "read", {{"sm_mhz", clock}, {"watts", watts}});
 
     kairos::StateFile state(kairos::default_state_dir(), gpu.bus_id());
 
@@ -307,7 +348,7 @@ int cmd_status(kairos::NvmlGpu& gpu) {
                    " MHz locked)";
         box.separator();
         box.span({"Owner", who, term::yellow()});
-        klog::info("status", "owner: " + who);
+        klog::info("status", "another Kairos owns the GPU", {{"owner", who}});
     } else if (const auto old = state.read()) {
         box.separator();
         box.span({"Stale lock",
@@ -315,7 +356,8 @@ int cmd_status(kairos::NvmlGpu& gpu) {
                       " MHz locked",
                   term::yellow()});
         box.span({"", "Run \"kairos reset\" to reset the clock.", term::dim()});
-        klog::warn("status", "stale lock from pid " + std::to_string(old->pid));
+        klog::warn("status", "a stopped Kairos left the clock locked",
+                   {{"pid", old->pid}, {"mhz", old->mhz}});
     }
 
     std::cout << "\n";
@@ -327,14 +369,11 @@ int cmd_status(kairos::NvmlGpu& gpu) {
 // Call only while this process owns the GPU.
 void recover(kairos::NvmlGpu& gpu, const kairos::StateFile& state) {
     if (const auto old = state.read()) {
-        klog::warn("lock", "process " + std::to_string(old->pid) + " left " +
-                              std::to_string(old->mhz) + " MHz locked: recover");
         gpu.reset_clocks();
         state.remove();
-        row("Recovered",
-            "process " + std::to_string(old->pid) + " left " + std::to_string(old->mhz) +
-                " MHz locked: reset",
-            term::yellow());
+        warn("lock", Code::Recovered, "reset a clock lock left by a stopped Kairos",
+             "process " + std::to_string(old->pid) + " stopped with " + std::to_string(old->mhz) +
+                 " MHz locked");
     }
 }
 
@@ -347,21 +386,21 @@ int cmd_lock(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner, cons
     const int lo = std::max(gpu.min_clock_mhz(), 1);
     const int hi = gpu.max_clock_mhz();
     if (a.mhz < lo || a.mhz > hi)
-        throw std::invalid_argument(std::to_string(a.mhz) + " MHz is outside this GPU's range (" +
-                                    std::to_string(lo) + " - " + std::to_string(hi) + " MHz)");
+        throw Error(Code::ClockOutOfRange,
+                    std::to_string(a.mhz) + " MHz is outside the lockable range of this GPU",
+                    "the range is " + std::to_string(lo) + " - " + std::to_string(hi) + " MHz",
+                    "use a clock from " + std::to_string(lo) + " to " + std::to_string(hi) + " MHz");
 
     // Use the nearest clock the GPU supports. Then a difference after the lock
     // means a real limit (power or temperature), not rounding.
     const int target = kairos::nearest_supported(a.mhz, gpu.supported_clocks_mhz());
     if (target != a.mhz)
-        klog::info("lock", "asked " + std::to_string(a.mhz) + " MHz, nearest supported " +
-                              std::to_string(target) + " MHz");
+        klog::info("lock", "rounded to the nearest supported clock",
+                   {{"asked_mhz", a.mhz}, {"mhz", target}});
 
     owner.emplace(gpu.bus_id());
     if (!owner->acquired()) {
-        klog::warn("lock", "busy: another Kairos process controls this GPU");
-        print_busy(*owner);
-        return kBusy;
+        throw_busy(*owner);
     }
 
     kairos::StateFile state(kairos::default_state_dir(), gpu.bus_id());
@@ -393,16 +432,17 @@ int cmd_lock(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner, cons
                             std::chrono::steady_clock::now() - t0).count();
 
     if (actual == target) {
-        klog::info("lock", "settled at " + std::to_string(actual) + " MHz in " +
-                              std::to_string(waited) + " ms");
+        klog::info("lock", "clock settled", {{"mhz", actual}, {"settle_ms", waited}});
         row("Actual", std::to_string(actual) + " MHz after " + std::to_string(waited) + " ms",
             term::green());
     } else {
-        klog::warn("lock", "clock is " + std::to_string(actual) + " MHz, not " +
-                              std::to_string(target) + " after " + std::to_string(waited) + " ms");
         row("Actual", std::to_string(actual) + " MHz, not " + std::to_string(target),
             term::yellow());
-        row("", "The GPU limits the clock, most likely for power or temperature.", term::dim());
+        warn("lock", Code::ClockLimited,
+             "the SM clock is " + std::to_string(actual) + " MHz, not " + std::to_string(target) +
+                 " MHz",
+             "the GPU limits the clock, most likely for power or temperature",
+             "check the temperature and the power source");
     }
 
     row("", "Ctrl+C to stop. A lock set by another program is replaced.", term::dim());
@@ -421,17 +461,14 @@ int cmd_reset(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner) {
     // Do not reset under a running Kairos: it would lock again at its next batch.
     owner.emplace(gpu.bus_id());
     if (!owner->acquired()) {
-        klog::warn("reset", "busy: another Kairos process controls this GPU");
-        print_busy(*owner);
-        return kBusy;
+        throw_busy(*owner);
     }
 
     kairos::StateFile state(kairos::default_state_dir(), gpu.bus_id());
     if (const auto old = state.read()) {
-        klog::warn("reset", "stale lock from pid " + std::to_string(old->pid));
-        row("Stale lock", "process " + std::to_string(old->pid) + " left " +
-                              std::to_string(old->mhz) + " MHz locked",
-            term::yellow());
+        warn("reset", Code::Recovered, "found a clock lock left by a stopped Kairos",
+             "process " + std::to_string(old->pid) + " stopped with " + std::to_string(old->mhz) +
+                 " MHz locked");
     }
 
     gpu.reset_clocks();
@@ -465,9 +502,8 @@ int cmd_bench_sensor(kairos::NvmlGpu& gpu, const Args& a) {
     Source average("Average"), instant("Instant"), energy("Energy");
     instant.supported = gpu.power_instant_watts().has_value();
     energy.supported = gpu.energy_mj().has_value();
-    klog::info("bench", std::string("sources: average yes, instant ") +
-                            (instant.supported ? "yes" : "no") + ", energy counter " +
-                            (energy.supported ? "yes" : "no"));
+    klog::info("bench", "sources", {{"average", true}, {"instant", instant.supported},
+                                    {"energy_counter", energy.supported}});
 
     // Only changes are kept, so memory stays small even with millions of reads.
     std::uint64_t reads = 0;
@@ -476,7 +512,7 @@ int cmd_bench_sensor(kairos::NvmlGpu& gpu, const Args& a) {
     std::string load_error;
     {
         kairos::GpuLoad load(kairos::LoadKind::Compute);
-        klog::info("bench", "sensor: compute load for " + std::to_string(a.secs) + " s");
+        klog::info("bench", "sensor test started", {{"load", "compute"}, {"seconds", a.secs}});
 
         // No sleep in this loop: on Windows, a short sleep can last ~15 ms,
         // which is longer than the gaps we want to measure.
@@ -494,11 +530,13 @@ int cmd_bench_sensor(kairos::NvmlGpu& gpu, const Args& a) {
             if (wi) instant.add(t, *wi);
             if (mj) energy.add(t, static_cast<double>(*mj));
         }
+        if (kairos::shutdown_requested()) klog::info("bench", "stop requested");
         load.stop();
         launches = load.launches();
         load_error = load.error();
     }  // the load frees its GPU memory here
-    if (!load_error.empty()) throw std::runtime_error("GPU load: " + load_error);
+    if (!load_error.empty())
+        throw Error(Code::LoadCuda, "the GPU load stopped during the test", load_error);
 
     const double read_us = reads > 1 ? static_cast<double>(last_t) / (reads - 1) : 0.0;
 
@@ -525,7 +563,9 @@ int cmd_bench_sensor(kairos::NvmlGpu& gpu, const Args& a) {
             text += ")";
         }
         box.span({src->name, text, colour});
-        klog::info("bench", std::string(src->name) + ": " + text);
+        klog::info("bench", "sensor result",
+                   {{"source", src->name}, {"updates", st.updates}, {"median_ms", st.median_ms},
+                    {"min_ms", st.min_ms}, {"max_ms", st.max_ms}, {"double_writes", st.merged}});
     }
     std::cout << "\n";
     box.print();
@@ -552,31 +592,32 @@ int main(int argc, char** argv) {
     int exit_code = kOk;
 
     Args args;
-    std::optional<UsageError> usage_error;
+    std::optional<Error> usage_error;
     try {
         args = parse_args(argc, argv);
-    } catch (const UsageError& e) {
+    } catch (const Error& e) {
         usage_error = e;
     }
 
     klog::init(klog::default_path(), args.verbose);
     std::string cmdline;
     for (int i = 1; i < argc; ++i) cmdline += std::string(i > 1 ? " " : "") + argv[i];
-    klog::info("main", std::string("start ") + KAIROS_VERSION + ", pid " +
-                          std::to_string(kairos::current_pid()) + ", args \"" + cmdline + "\"");
+    klog::info("main", "start", {{"version", KAIROS_VERSION}, {"pid", kairos::current_pid()},
+                                 {"args", cmdline}});
 
     if (usage_error) {
-        klog::error("main", std::string("usage: ") + usage_error->what());
+        klog::error("main", usage_error->what(),
+                    {{"code", kairos::code_str(usage_error->code())}, {"cause", usage_error->cause()}});
         print_header();
-        std::cerr << "  " << term::red() << "[error]" << term::reset() << " "
-                  << usage_error->what() << "\n\n";
+        print_error(*usage_error);
+        std::cerr << "\n";
         print_usage(std::cerr);
         std::cout << "\n";
-        klog::info("main", "exit " + std::to_string(kUsage));
+        klog::info("main", "exit", {{"exit_code", kUsage}});
         kairos::notify_cleanup_done();
         return kUsage;
     }
-    klog::debug("main", std::string("command ") + command_name(args.cmd));
+    klog::debug("main", "command", {{"command", command_name(args.cmd)}});
 
     if (args.cmd == Command::Help) {
         print_header();
@@ -595,16 +636,22 @@ int main(int argc, char** argv) {
                 case Command::BenchSensor: exit_code = cmd_bench_sensor(gpu, args); break;
                 default: break;
             }
+        } catch (const Error& e) {
+            klog::error("main", e.what(), {{"code", kairos::code_str(e.code())}, {"cause", e.cause()}});
+            print_error(e);
+            exit_code = exit_code_for(e.code());
         } catch (const std::exception& e) {
-            klog::error("main", e.what());
-            std::cerr << "  " << term::red() << "[error]" << term::reset() << " " << e.what()
-                      << "\n";
+            // Every error Kairos expects is a kairos::Error. Anything else is a bug.
+            const Error bug(Code::Internal, "unexpected error", e.what(),
+                            "please report it at https://github.com/KireinaR/kairos/issues");
+            klog::error("main", bug.what(), {{"code", kairos::code_str(bug.code())}, {"cause", bug.cause()}});
+            print_error(bug);
             exit_code = kError;
         }
     }
 
     std::cout << "\n";
-    klog::info("main", "exit " + std::to_string(exit_code));
+    klog::info("main", "exit", {{"exit_code", exit_code}});
     kairos::notify_cleanup_done();
     return exit_code;
 }

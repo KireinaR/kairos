@@ -33,12 +33,12 @@ bool g_active = false;
 
 const char* level_name(Level l) {
     switch (l) {
-        case Level::Error: return "ERROR";
-        case Level::Warn:  return "WARN ";
-        case Level::Info:  return "INFO ";
-        case Level::Debug: return "DEBUG";
+        case Level::Error: return "error";
+        case Level::Warn:  return "warn";
+        case Level::Info:  return "info";
+        case Level::Debug: return "debug";
     }
-    return "?    ";
+    return "?";
 }
 
 const char* level_colour(Level l) {
@@ -69,11 +69,11 @@ std::string timestamp() {
     return buf;
 }
 
-// "gpu" -> "gpu     ", so the messages line up.
-std::string pad(const char* s, std::size_t w) {
-    std::string r = s;
-    if (r.size() < w) r.append(w - r.size(), ' ');
-    return r;
+// The fields after ts=... level=..., as one logfmt text.
+std::string body(const char* component, const std::string& message, Fields fields) {
+    std::string out = std::string("comp=") + quote(component) + " msg=" + quote(message);
+    for (const auto& f : fields) out += ' ' + f.key + '=' + quote(f.value);
+    return out;
 }
 
 }  // namespace
@@ -97,20 +97,44 @@ void init(const std::string& path, bool verbose) {
 
 const std::string& file() { return g_path; }
 
-void write(Level level, const char* component, const std::string& message) {
+std::string Field::format_double(double v) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.6g", v);
+    return buf;
+}
+
+std::string quote(const std::string& value) {
+    bool plain = !value.empty();
+    for (unsigned char c : value)
+        if (c <= ' ' || c == '=' || c == '"' || c == '\\' || c >= 0x7f) plain = false;
+    if (plain) return value;
+
+    std::string out = "\"";
+    for (char c : value) {
+        if (c == '"' || c == '\\') { out += '\\'; out += c; }
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else out += c;
+    }
+    return out + '"';
+}
+
+void write(Level level, const char* component, const std::string& message, Fields fields) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_active) return;
     const std::string ts = timestamp();
-    const std::string comp = pad(component, 8);
+    const std::string rest = body(component, message, fields);
 
     if (g_file) {
-        g_file << ts << ' ' << level_name(level) << ' ' << comp << ' ' << message << '\n';
+        g_file << "ts=" << ts << " level=" << level_name(level) << ' ' << rest << '\n';
         g_file.flush();  // a crash must not lose the last lines
     }
     if (g_verbose) {
         std::cout.flush();  // keep the order of normal output and log lines
-        std::cerr << term::dim() << ts << term::reset() << ' ' << level_colour(level)
-                  << level_name(level) << term::reset() << ' ' << comp << ' ' << message << '\n';
+        std::cerr << term::dim() << "ts=" << ts << term::reset() << " level="
+                  << level_colour(level) << level_name(level) << term::reset() << ' ' << rest
+                  << '\n';
     }
 }
 

@@ -1,5 +1,6 @@
 #include "kairos/dvfs/clock_controller.hpp"
 #include "kairos/dvfs/clocks.hpp"
+#include "kairos/common/error.hpp"
 #include "kairos/common/log.hpp"
 
 #include <algorithm>
@@ -24,9 +25,9 @@ ClockController::ClockController(Gpu& gpu, Policy policy, NowFn now_ms)
     if (gpu_.min_clock_mhz() > 0) mhz = std::max(mhz, gpu_.min_clock_mhz());
     // Use a clock the GPU really supports, so the lock gives the value we expect.
     decode_mhz_ = nearest_supported(mhz, gpu_.supported_clocks_mhz());
-    log::debug("control", "decode clock " + std::to_string(decode_mhz_) + " MHz, prefill from " +
-                              std::to_string(policy_.min_prefill_tokens) + " tokens, min switch " +
-                              std::to_string(policy_.min_switch_interval_ms) + " ms");
+    log::debug("control", "policy", {{"decode_mhz", decode_mhz_},
+                                     {"min_prefill_tokens", policy_.min_prefill_tokens},
+                                     {"min_switch_ms", policy_.min_switch_interval_ms}});
 }
 
 ClockController::~ClockController() {
@@ -47,12 +48,13 @@ void ClockController::on_batch(int n_tokens) {
                 locked_ = false;
             } catch(const std::exception& e) {
                 ++errors_;
-                log::warn("control", std::string("prefill reset failed: ") + e.what());
+                log::warn("control", "cannot reset the clock for prefill",
+                          {{"code", code_str(Code::ControlResetFailed)}, {"cause", e.what()}});
                 return;
             }
         }
         if (phase_ != Phase::Prefill)
-            log::debug("control", "prefill (" + std::to_string(n_tokens) + " tokens)");
+            log::debug("control", "prefill", {{"tokens", n_tokens}});
         phase_ = Phase::Prefill;
         return;
     }
@@ -65,8 +67,8 @@ void ClockController::on_batch(int n_tokens) {
 
     const std::int64_t now = now_ms_();
     if(locked_before_ && now - last_lock_ms_ < policy_.min_switch_interval_ms) {
-        log::debug("control", "decode lock skipped: last switch " +
-                                  std::to_string(now - last_lock_ms_) + " ms ago");
+        log::debug("control", "decode lock skipped: too soon after the last switch",
+                   {{"since_ms", now - last_lock_ms_}});
         return;
     }
 
@@ -74,10 +76,11 @@ void ClockController::on_batch(int n_tokens) {
         gpu_.lock_clocks(decode_mhz_);
     } catch(const std::exception& e) {
         ++errors_;
-        log::warn("control", std::string("decode lock failed: ") + e.what());
+        log::warn("control", "cannot lock the decode clock",
+                  {{"code", code_str(Code::DecodeLockFailed)}, {"mhz", decode_mhz_}, {"cause", e.what()}});
         return;
     }
-    log::debug("control", "decode (" + std::to_string(n_tokens) + " tokens)");
+    log::debug("control", "decode", {{"tokens", n_tokens}, {"mhz", decode_mhz_}});
 
     locked_ = true;
     locked_before_ = true;
@@ -92,7 +95,8 @@ void ClockController::on_idle() {
             locked_ = false;
         } catch(const std::exception& e) {
             errors_++;
-            log::warn("control", std::string("idle reset failed: ") + e.what());
+            log::warn("control", "cannot reset the clock for idle",
+                      {{"code", code_str(Code::ControlResetFailed)}, {"cause", e.what()}});
         }
     }
     if (phase_ != Phase::Idle) log::debug("control", "idle");

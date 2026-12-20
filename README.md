@@ -11,7 +11,7 @@
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-555555)
 ![Status](https://img.shields.io/badge/status-early%20development-B8A6FF)
 
-[Overview](#overview) · [Features](#current-features) · [Build](#build) · [Use](#use) · [Safety](#safety) · [Limits](#supported-configurations-and-limits)
+[Overview](#overview) · [Features](#current-features) · [Build](#build) · [Use](#use) · [Errors](#errors) · [Safety](#safety) · [Limits](#supported-configurations-and-limits)
 
 </div>
 
@@ -184,16 +184,65 @@ During `kairos lock`, press Ctrl+C to stop early. Kairos then resets the clock.
 | 2         | Another Kairos process controls the GPU |
 | 64        | The command line is not correct |
 
+## Errors
+
+Every error and warning has a fixed code. A code does not change its meaning,
+so you can search for it.
+
+```
+error[KRS-204]: cannot lock the SM clock to 900 MHz
+    cause: NVML_ERROR_NO_PERMISSION in nvmlDeviceSetGpuLockedClocks (Insufficient Permissions)
+      fix: run the terminal as administrator
+```
+
+| Code | Meaning |
+|------|---------|
+| **Command line** | |
+| KRS-101 | Unknown command |
+| KRS-102 | Wrong number of arguments for a command |
+| KRS-103 | A value is not a whole number |
+| KRS-104 | A value is out of range |
+| KRS-105 | The clock is outside the lockable range of this GPU |
+| **Device (NVML)** | |
+| KRS-201 | NVML could not start (no driver, or the driver is not running) |
+| KRS-202 | No GPU at this index |
+| KRS-203 | Cannot read GPU information (name, clocks, power, energy) |
+| KRS-204 | Cannot lock the SM clock |
+| KRS-205 | Cannot reset the SM clock |
+| KRS-206 | Warning: the SM clock is lower than locked (power or temperature limit) |
+| **Platform** | |
+| KRS-301 | Another Kairos process controls this GPU (exit code 2) |
+| KRS-302 | Cannot create the owner lock |
+| KRS-303 | Cannot create or write the state folder or file |
+| KRS-304 | The state folder is not safe (a link, wrong owner, or writable by others) |
+| KRS-305 | Warning: a stopped Kairos left the clock locked; Kairos reset it |
+| **Profiler** | |
+| KRS-401 | CUDA error in the GPU load |
+| KRS-402 | Not enough free GPU memory for the GPU load |
+| KRS-403 | This energy source is not available on this GPU |
+| KRS-404 | The energy counter went backwards (the driver restarted) |
+| **Clock controller** | |
+| KRS-501 | Warning: the clock controller could not lock the decode clock |
+| KRS-502 | Warning: the clock controller could not reset the clock |
+| **Internal** | |
+| KRS-901 | A bug in Kairos. Please report it with the log file. |
+
 ## Logs
 
-Kairos writes every action to a log file: GPU calls, clock locks and resets,
-owner lock, state file and errors. Each line has a UTC timestamp, a level
-(`ERROR`, `WARN`, `INFO`, `DEBUG`) and the part of Kairos that wrote it:
+Kairos writes every action to a log file in
+[logfmt](https://brandur.org/logfmt) format: GPU calls, clock locks and resets,
+owner lock, state file, measurements and errors. Each line has a UTC
+timestamp, a level (`error`, `warn`, `info`, `debug`), the part of Kairos that
+wrote it, a message and fields:
 
 ```
-2026-12-19T11:38:01.589Z INFO  lock     asked 901 MHz, nearest supported 900 MHz
-2026-12-19T11:38:01.589Z DEBUG owner    acquired Global\kairos-gpu-00000000_01_00_0
+ts=2026-12-20T13:25:01.589Z level=info comp=lock msg="rounded to the nearest supported clock" asked_mhz=901 mhz=900
+ts=2026-12-20T13:25:01.590Z level=debug comp=owner msg=acquired lock=Global\kairos-gpu-00000000_01_00_0
+ts=2026-12-20T13:25:01.643Z level=error comp=main msg="cannot lock the SM clock to 900 MHz" code=KRS-204 cause="NVML_ERROR_NO_PERMISSION in nvmlDeviceSetGpuLockedClocks (Insufficient Permissions)"
 ```
+
+People can read it, and scripts can filter it by any key, for example all
+lines with `code=KRS-204`.
 
 | Platform | Log file |
 |----------|----------|

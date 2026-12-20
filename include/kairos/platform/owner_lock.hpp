@@ -10,7 +10,7 @@ class OwnerLock {
 public:
     // Try to take the lock for the GPU with this PCI bus ID.
     // Does not wait. Check acquired() for the result.
-    // Throws std::runtime_error if the lock cannot be created at all.
+    // Throws kairos::Error if the lock cannot be created at all.
     explicit OwnerLock(const std::string& bus_id);
 
     // Releases the lock.

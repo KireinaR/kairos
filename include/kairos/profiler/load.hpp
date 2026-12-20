@@ -20,7 +20,7 @@ enum class LoadKind { Compute, Memory };
 class GpuLoad {
 public:
     // Allocates the GPU memory and starts the thread.
-    // Throws std::runtime_error if CUDA fails (no GPU, no driver, no memory).
+    // Throws kairos::Error if CUDA fails (no GPU, no driver, no memory).
     explicit GpuLoad(LoadKind kind, int device = 0);
 
     // Stops the load, waits for the thread, frees the memory.
