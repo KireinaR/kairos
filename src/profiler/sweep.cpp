@@ -98,7 +98,7 @@ void write_sweep_json(std::ostream& out, const SweepInfo& info, const SweepSetti
         << "  \"warmup_seconds\": " << settings.warmup_seconds << ",\n"
         << "  \"repeats\": " << settings.repeats << ",\n"
         << "  \"max_decode_slowdown_pct\": " << num(settings.max_decode_slowdown_pct) << ",\n"
-        << "  \"counter_aligned\": true,\n"
+        << "  \"counter_aligned\": " << (settings.align_counter ? "true" : "false") << ",\n"
         << "  \"warmup\": {\"stable_rise_c\": " << num(settings.stable_rise_c)
         << ", \"stable_window_s\": " << settings.stable_window_s
         << ", \"max_warmup_s\": " << settings.max_warmup_s << "},\n"

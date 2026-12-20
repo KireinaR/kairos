@@ -96,7 +96,7 @@ bool sweep_kernel(kairos::NvmlGpu& gpu, const kairos::StateFile& state,
 
             // Measure: energy, launches and the real clock, over secs seconds.
             kairos::EnergyMeter meter(gpu, source);
-            meter.align_to_counter(true);  // only acts on the counter source
+            meter.align_to_counter(set.align_counter);  // only acts on the counter source
             double clock_sum = 0, temp_sum = 0;
             int clock_n = 0, temp_n = 0;
             meter.start();

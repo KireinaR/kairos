@@ -44,6 +44,8 @@ public:
     // time at that moment: energy and time then cover exactly the same
     // interval. Waits at most timeout_ms at each end; if the counter does not
     // change in time, the result is measured without alignment.
+    // Not trusted yet: on one GPU, aligned results were approximately 50 %
+    // higher than instant power. "kairos bench sweep" does not use it.
     void align_to_counter(bool on, int timeout_ms = 1000);
 
     void start();

@@ -27,6 +27,11 @@ struct SweepSettings {
     // The decode clock is the clock with the lowest energy per launch of the
     // memory kernel that is at most this much slower than the driver default.
     double max_decode_slowdown_pct = 5.0;
+
+    // Start and stop each run at an energy counter update. Off: on the RTX
+    // 3050 test laptop, aligned runs gave approximately 50 % more power than
+    // instant power and the unaligned counter (results/kairos-sweep-20261220T163408Z.md).
+    bool align_counter = false;
 };
 
 // One clock and every run of it.
