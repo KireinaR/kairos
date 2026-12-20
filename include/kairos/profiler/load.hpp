@@ -39,8 +39,13 @@ public:
     // The CUDA error that stopped the thread, or "" if there was none.
     std::string error() const;
 
+    // Launches queued before each wait. Measured at start, so one batch is
+    // about 10 ms of GPU work: the GPU never waits for the CPU between launches.
+    int batch() const { return batch_; }
+
 private:
-    void run();  // the thread's loop
+    void run();     // the thread's loop
+    void launch();  // one kernel launch, no wait
 
     LoadKind kind_;
     int device_;
@@ -49,6 +54,7 @@ private:
     std::size_t elems_ = 0;  // floats per buffer
     int blocks_ = 0;
     int threads_ = 0;
+    int batch_ = 1;
 
     std::atomic<bool> stop_{false};
     std::atomic<std::uint64_t> launches_{0};

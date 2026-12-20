@@ -1,6 +1,8 @@
 #pragma once
 #include "kairos/device/gpu.hpp"
 
+#include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -15,6 +17,8 @@ public:
     int scripted_max_mhz = 2000;
     int scripted_min_mhz = 400;
     std::vector<int> scripted_supported;  // empty: the GPU does not report them
+    std::optional<double> scripted_instant;          // empty: no instant power
+    std::optional<std::uint64_t> scripted_energy_mj; // empty: no energy counter
     int scripted_idle_mhz = 0;
     int scripted_sm_mhz = 0;
 
@@ -26,6 +30,8 @@ public:
     int min_clock_mhz() override { return scripted_min_mhz; }
     int sm_clock_mhz() override { return scripted_sm_mhz; }
     std::vector<int> supported_clocks_mhz() override { return scripted_supported; }
+    std::optional<double> power_instant_watts() override { return scripted_instant; }
+    std::optional<std::uint64_t> energy_mj() override { return scripted_energy_mj; }
 
     void lock_clocks(int mhz) override {
         if(fail_next_lock) {

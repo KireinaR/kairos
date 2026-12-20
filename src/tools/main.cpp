@@ -6,6 +6,7 @@
 #include "kairos/platform/owner_lock.hpp"
 #include "kairos/platform/shutdown.hpp"
 #include "kairos/platform/state_file.hpp"
+#include "kairos/profiler/energy_meter.hpp"
 #include "kairos/profiler/load.hpp"
 #include "kairos/profiler/sensor.hpp"
 
@@ -45,13 +46,14 @@ constexpr int kUsage = 64;  // BSD EX_USAGE: the command line is wrong
 // ---------------------------------------------------------------------------
 // Command line
 
-enum class Command { Status, Lock, Reset, BenchSensor, Help, Version };
+enum class Command { Status, Lock, Reset, BenchSensor, BenchEnergy, Help, Version };
 
 struct Args {
     Command cmd = Command::Status;
     int mhz = 0;
     int secs = 5;
     bool verbose = false;
+    kairos::LoadKind load = kairos::LoadKind::Compute;
 };
 
 // The exit code for an error: 64 for the command line, 2 for "busy", else 1.
@@ -104,12 +106,28 @@ Args parse_args(int argc, char** argv) {
         if (extra != 0) throw Error(Code::ArgumentCount, "reset takes no arguments");
         a.cmd = Command::Reset;
     } else if (cmd == "bench") {
-        if (extra < 1 || words[1] != "sensor")
-            throw Error(Code::UnknownCommand, "bench needs a test name", "", "kairos bench sensor");
-        if (extra > 2)
-            throw Error(Code::ArgumentCount, "bench sensor takes an optional [seconds]");
-        a.cmd = Command::BenchSensor;
-        if (extra == 2) a.secs = parse_int(words[2], "seconds");
+        const std::string test = extra >= 1 ? words[1] : "";
+        if (test == "sensor") {
+            if (extra > 2)
+                throw Error(Code::ArgumentCount, "bench sensor takes an optional [seconds]");
+            a.cmd = Command::BenchSensor;
+            if (extra == 2) a.secs = parse_int(words[2], "seconds");
+        } else if (test == "energy") {
+            // [seconds] and [compute|memory], in any order.
+            if (extra > 3)
+                throw Error(Code::ArgumentCount,
+                            "bench energy takes an optional [seconds] and [compute|memory]");
+            a.cmd = Command::BenchEnergy;
+            for (std::size_t i = 2; i < words.size(); ++i) {
+                if (words[i] == "compute") a.load = kairos::LoadKind::Compute;
+                else if (words[i] == "memory") a.load = kairos::LoadKind::Memory;
+                else a.secs = parse_int(words[i], "seconds");
+            }
+        } else {
+            throw Error(Code::UnknownCommand,
+                        test.empty() ? "bench needs a test name" : "unknown bench test \"" + test + "\"",
+                        "", "kairos bench sensor, or kairos bench energy");
+        }
         if (a.secs <= 0)
             throw Error(Code::OutOfRange, "seconds must be more than 0",
                         "got " + std::to_string(a.secs));
@@ -131,6 +149,8 @@ void print_usage(std::ostream& out) {
         << "    kairos lock <MHz> [seconds]  lock the SM clock (default 5 s)\n"
         << "    kairos reset                 reset the SM clock to the driver default\n"
         << "    kairos bench sensor [secs]   how often the power sensor updates (default 5 s)\n"
+        << "    kairos bench energy [secs] [compute|memory]\n"
+        << "                                 GPU energy of a load, from every source\n"
         << "    kairos help                  show this text\n"
         << "    kairos version               show the version\n"
         << "\n"
@@ -512,7 +532,8 @@ int cmd_bench_sensor(kairos::NvmlGpu& gpu, const Args& a) {
     std::string load_error;
     {
         kairos::GpuLoad load(kairos::LoadKind::Compute);
-        klog::info("bench", "sensor test started", {{"load", "compute"}, {"seconds", a.secs}});
+        klog::info("bench", "sensor test started",
+                   {{"load", "compute"}, {"seconds", a.secs}, {"batch", load.batch()}});
 
         // No sleep in this loop: on Windows, a short sleep can last ~15 ms,
         // which is longer than the gaps we want to measure.
@@ -572,12 +593,97 @@ int cmd_bench_sensor(kairos::NvmlGpu& gpu, const Args& a) {
     return kOk;
 }
 
+const char* load_name(kairos::LoadKind k) {
+    return k == kairos::LoadKind::Compute ? "compute" : "memory";
+}
+
+// Runs a GPU load and measures its energy with every source this GPU has, at
+// the same time. If the sources agree, the meter can be trusted on this GPU.
+// Does not change the clock.
+int cmd_bench_energy(kairos::NvmlGpu& gpu, const Args& a) {
+    using kairos::EnergyMeter;
+    using kairos::EnergySource;
+
+    row("GPU", gpu.name(), term::bold());
+    row("Load", std::string(load_name(a.load)) + ", " + std::to_string(a.secs) + " s", term::accent());
+    row("", "Measuring with every energy source. Ctrl+C to stop.", term::dim());
+    std::cout << std::flush;
+
+    // One meter for each source this GPU has, best first.
+    std::vector<EnergyMeter> meters;
+    if (gpu.energy_mj()) meters.emplace_back(gpu, EnergySource::Counter);
+    if (gpu.power_instant_watts()) meters.emplace_back(gpu, EnergySource::Instant);
+    meters.emplace_back(gpu, EnergySource::Average);
+
+    std::vector<kairos::EnergyResult> results;
+    std::uint64_t launches = 0;
+    int batch = 1;
+    std::string load_error;
+    {
+        kairos::GpuLoad load(a.load);
+        klog::info("bench", "energy test started",
+                   {{"load", load_name(a.load)}, {"seconds", a.secs}, {"batch", load.batch()},
+                    {"sources", meters.size()}});
+        for (auto& m : meters) m.start();
+
+        // The power sources update every few hundred ms, so a reading every
+        // 10 ms is more than enough, and leaves the CPU free.
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(a.secs);
+        while (std::chrono::steady_clock::now() < end) {
+            if (!sleep_unless_stopped(std::chrono::milliseconds(10))) break;
+            for (auto& m : meters) m.sample();
+        }
+        if (kairos::shutdown_requested()) klog::info("bench", "stop requested");
+
+        for (auto& m : meters) results.push_back(m.stop());
+        launches = load.launches();  // the work done during the measurement
+        batch = load.batch();
+        load.stop();
+        load_error = load.error();
+    }
+    if (!load_error.empty())
+        throw Error(Code::LoadCuda, "the GPU load stopped during the test", load_error);
+
+    const auto& best = results.front();
+    Box box;
+    box.title("bench energy", "GPU 0");
+    box.pair({"Load", std::string(load_name(a.load)) + ", batch " + std::to_string(batch)},
+             {"Time", fixed(best.seconds, 2) + " s"});
+    box.pair({"Launches", std::to_string(launches)},
+             {"Per launch", launches > 0 ? fixed(best.joules * 1000.0 / launches, 3) + " mJ" : "-"});
+    box.separator();
+    for (const auto& r : results) {
+        std::string text = fixed(r.joules, 2) + " J  " + fixed(r.watts, 2) + " W";
+        const char* colour = "";
+        if (&r == &best) {
+            text += "  (reference)";
+            colour = term::green();
+        } else if (best.joules > 0.0) {
+            const double diff = (r.joules - best.joules) / best.joules * 100.0;
+            text += "  " + std::string(diff >= 0 ? "+" : "") + fixed(diff, 1) + " %";
+        }
+        if (r.samples > 0) text += ", " + std::to_string(r.samples) + " readings";
+        const char* label = r.source == EnergySource::Counter   ? "Counter"
+                            : r.source == EnergySource::Instant ? "Instant"
+                                                                : "Average";
+        box.span({label, text, colour});
+        klog::info("bench", "energy result",
+                   {{"source", kairos::source_name(r.source)}, {"joules", r.joules},
+                    {"seconds", r.seconds}, {"watts", r.watts}, {"samples", r.samples},
+                    {"launches", launches}});
+    }
+    std::cout << "\n";
+    box.print();
+    return kOk;
+}
+
 const char* command_name(Command c) {
     switch (c) {
         case Command::Status:  return "status";
         case Command::Lock:    return "lock";
         case Command::Reset:   return "reset";
         case Command::BenchSensor: return "bench sensor";
+        case Command::BenchEnergy: return "bench energy";
         case Command::Help:    return "help";
         case Command::Version: return "version";
     }
@@ -634,6 +740,7 @@ int main(int argc, char** argv) {
                 case Command::Lock:   exit_code = cmd_lock(gpu, owner, args); break;
                 case Command::Reset:  exit_code = cmd_reset(gpu, owner); break;
                 case Command::BenchSensor: exit_code = cmd_bench_sensor(gpu, args); break;
+                case Command::BenchEnergy: exit_code = cmd_bench_energy(gpu, args); break;
                 default: break;
             }
         } catch (const Error& e) {

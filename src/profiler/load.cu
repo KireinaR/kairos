@@ -4,6 +4,8 @@
 #include <cuda_runtime.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
@@ -45,6 +47,15 @@ __global__ void copy_kernel(const float* __restrict__ a, float* __restrict__ b, 
     }
 }
 
+// GPU time that one batch of launches fills. The CPU waits once per batch, so
+// a slow CPU (other programs, many NVML calls) does not leave the GPU idle.
+// 10 ms also keeps stop() fast.
+constexpr double kBatchMs = 10.0;
+
+// Upper limit for a batch. The driver queues only about a thousand launches;
+// beyond that, a launch waits for a free place, which is safe but adds nothing.
+constexpr int kMaxBatch = 1000;
+
 } //namespace
 
 GpuLoad::GpuLoad(LoadKind kind, int device) : kind_(kind), device_(device) {
@@ -77,6 +88,18 @@ GpuLoad::GpuLoad(LoadKind kind, int device) : kind_(kind), device_(device) {
             elems_ = 1;
             check(cudaMalloc(&a_, sizeof(float)), "cudaMalloc");
         }
+
+        // Time one launch to size the batch. The first launch is a warm-up: it
+        // also loads the kernel code, which makes it slower than the rest.
+        launch();
+        check(cudaDeviceSynchronize(), "warm-up launch");
+        const auto t0 = std::chrono::steady_clock::now();
+        launch();
+        check(cudaDeviceSynchronize(), "timed launch");
+        const double ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        batch_ = static_cast<int>(std::ceil(kBatchMs / std::max(ms, 1e-3)));
+        batch_ = std::min(std::max(batch_, 1), kMaxBatch);
     } catch(...) {
         cudaFree(a_);
         cudaFree(b_);
@@ -90,20 +113,25 @@ void GpuLoad::run() {
         // The current GPU is set per thread, so set it again here.
         check(cudaSetDevice(device_), "cudaSetDevice");
         while(!stop_.load()) {
-            if(kind_ == LoadKind::Compute)
-                compute_kernel<<<blocks_, threads_>>>(static_cast<float*>(a_), 1.0f);
-            else
-                copy_kernel<<<blocks_, threads_>>>(static_cast<const float*>(a_), static_cast<float*>(b_), elems_);
-            
-            check(cudaGetLastError(), "kernel launch");
+            // Queue a whole batch, then wait once. The GPU starts each next
+            // kernel at once, without waiting for the CPU.
+            for(int i = 0; i < batch_; ++i) launch();
             check(cudaDeviceSynchronize(), "kernel");
-            launches_.fetch_add(1);
+            launches_.fetch_add(static_cast<std::uint64_t>(batch_));
         }
     } catch(const Error& e) {
         error_ = std::string(e.what()) + ": " + e.cause();
     } catch(const std::exception& e) {
         error_ = e.what();
     }
+}
+
+void GpuLoad::launch() {
+    if(kind_ == LoadKind::Compute)
+        compute_kernel<<<blocks_, threads_>>>(static_cast<float*>(a_), 1.0f);
+    else
+        copy_kernel<<<blocks_, threads_>>>(static_cast<const float*>(a_), static_cast<float*>(b_), elems_);
+    check(cudaGetLastError(), "kernel launch");
 }
 
 void GpuLoad::stop() {
