@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <optional>
@@ -46,7 +47,7 @@ constexpr int kUsage = 64;  // BSD EX_USAGE: the command line is wrong
 // ---------------------------------------------------------------------------
 // Command line
 
-enum class Command { Status, Lock, Reset, BenchSensor, BenchEnergy, Help, Version };
+enum class Command { Status, Lock, Reset, BenchSensor, BenchEnergy, BenchSweep, Help, Version };
 
 struct Args {
     Command cmd = Command::Status;
@@ -54,6 +55,7 @@ struct Args {
     int secs = 5;
     bool verbose = false;
     kairos::LoadKind load = kairos::LoadKind::Compute;
+    bool both_loads = false;  // bench sweep: compute and memory
 };
 
 // The exit code for an error: 64 for the command line, 2 for "busy", else 1.
@@ -123,10 +125,24 @@ Args parse_args(int argc, char** argv) {
                 else if (words[i] == "memory") a.load = kairos::LoadKind::Memory;
                 else a.secs = parse_int(words[i], "seconds");
             }
+        } else if (test == "sweep") {
+            // [compute|memory|both] and [seconds per step], in any order.
+            if (extra > 3)
+                throw Error(Code::ArgumentCount,
+                            "bench sweep takes an optional [compute|memory|both] and [seconds]");
+            a.cmd = Command::BenchSweep;
+            a.secs = 3;
+            a.both_loads = true;
+            for (std::size_t i = 2; i < words.size(); ++i) {
+                if (words[i] == "compute") { a.load = kairos::LoadKind::Compute; a.both_loads = false; }
+                else if (words[i] == "memory") { a.load = kairos::LoadKind::Memory; a.both_loads = false; }
+                else if (words[i] == "both") a.both_loads = true;
+                else a.secs = parse_int(words[i], "seconds");
+            }
         } else {
             throw Error(Code::UnknownCommand,
                         test.empty() ? "bench needs a test name" : "unknown bench test \"" + test + "\"",
-                        "", "kairos bench sensor, or kairos bench energy");
+                        "", "kairos bench sensor, energy or sweep");
         }
         if (a.secs <= 0)
             throw Error(Code::OutOfRange, "seconds must be more than 0",
@@ -151,13 +167,16 @@ void print_usage(std::ostream& out) {
         << "    kairos bench sensor [secs]   how often the power sensor updates (default 5 s)\n"
         << "    kairos bench energy [secs] [compute|memory]\n"
         << "                                 GPU energy of a load, from every source\n"
+        << "    kairos bench sweep [compute|memory|both] [secs]\n"
+        << "                                 energy and time per launch at a range of\n"
+        << "                                 locked clocks; saves a JSON file (default 3 s)\n"
         << "    kairos help                  show this text\n"
         << "    kairos version               show the version\n"
         << "\n"
         << "  " << term::bold() << "Options" << term::reset() << "\n"
         << "    -v, --verbose                show the log on the console (stderr)\n"
         << "\n"
-        << "  " << term::dim() << "lock and reset need administrator rights.\n"
+        << "  " << term::dim() << "lock, reset and bench sweep need administrator rights.\n"
         << "  Log file: " << lf << term::reset() << "\n";
 }
 
@@ -296,9 +315,13 @@ public:
 
         for (const auto& l : lines_) {
             if (l.kind == Kind::Sep) {
-                // Line up the column break with the "|" in the rows.
-                std::cout << "  " << d << '|' << std::string(ca + 2, '-') << '+'
-                          << std::string(cb + 2, '-') << '|' << r << "\n";
+                // Line up the column break with the "|" in the rows. A box with
+                // no two-column rows has no column break.
+                if (ca == 0)
+                    std::cout << "  " << d << '|' << std::string(inner + 2, '-') << '|' << r << "\n";
+                else
+                    std::cout << "  " << d << '|' << std::string(ca + 2, '-') << '+'
+                              << std::string(cb + 2, '-') << '|' << r << "\n";
                 continue;
             }
             std::cout << "  " << d << bar << r << ' ';
@@ -677,6 +700,293 @@ int cmd_bench_energy(kairos::NvmlGpu& gpu, const Args& a) {
     return kOk;
 }
 
+// ---------------------------------------------------------------------------
+// bench sweep: energy and time per launch at a range of locked clocks
+
+// Fixed choices of the experiment (not properties of the GPU):
+constexpr int kSweepSteps = 8;  // clocks, spread over the supported list
+constexpr int kRepeats = 3;     // runs of every clock, to see the spread
+constexpr int kWarmupSeconds = 1;  // after each clock change, before measuring
+
+// One clock and every run of it.
+struct SweepPoint {
+    int mhz = 0;  // 0: the driver default (no lock)
+    std::vector<double> mj, us, watts, actual;  // per run: energy and time per launch
+};
+
+struct SweepKernel {
+    kairos::LoadKind kind;
+    int batch = 0;
+    std::vector<SweepPoint> points;  // [0] is the driver default
+};
+
+double mean_of(const std::vector<double>& v) {
+    double s = 0;
+    for (double x : v) s += x;
+    return v.empty() ? 0.0 : s / v.size();
+}
+
+// (largest - smallest) / mean, in %: how much the runs of one clock differ.
+double spread_of(const std::vector<double>& v) {
+    if (v.size() < 2) return 0.0;
+    const auto [lo, hi] = std::minmax_element(v.begin(), v.end());
+    const double m = mean_of(v);
+    return m > 0 ? (*hi - *lo) / m * 100.0 : 0.0;
+}
+
+// kSweepSteps clocks spread evenly over the supported list, low to high.
+std::vector<int> sweep_clocks(const std::vector<int>& supported) {
+    std::vector<int> out;
+    const std::size_t n = supported.size();
+    for (int i = 0; i < kSweepSteps; ++i) {
+        const int c = supported[(n - 1) * static_cast<std::size_t>(i) / (kSweepSteps - 1)];
+        if (out.empty() || out.back() != c) out.push_back(c);
+    }
+    return out;
+}
+
+// Text for JSON: in quotes, with " \ and control characters escaped.
+std::string json_str(const std::string& v) {
+    std::string out = "\"";
+    for (char c : v) {
+        if (c == '"' || c == '\\') { out += '\\'; out += c; }
+        else if (c == '\n') out += "\\n";
+        else if (static_cast<unsigned char>(c) < 0x20) out += ' ';
+        else out += c;
+    }
+    return out + '"';
+}
+
+std::string json_list(const std::vector<double>& v) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < v.size(); ++i) out += (i ? ", " : "") + fixed(v[i], 4);
+    return out + "]";
+}
+
+// Measures one kernel at every clock, kRepeats times. Odd runs go from high to
+// low, even runs from low to high: if the GPU slowly gets hotter, that affects
+// all clocks the same way, not only the last ones.
+// Returns false if Ctrl+C stopped it. Throws on an error.
+bool sweep_kernel(kairos::NvmlGpu& gpu, const kairos::StateFile& state,
+                  kairos::EnergySource source, int secs, SweepKernel& k, int& done, int total) {
+    kairos::GpuLoad load(k.kind);
+    k.batch = load.batch();
+    klog::info("sweep", "kernel started", {{"load", load_name(k.kind)}, {"batch", k.batch}});
+
+    for (int rep = 0; rep < kRepeats; ++rep) {
+        for (std::size_t j = 0; j < k.points.size(); ++j) {
+            SweepPoint& p = k.points[rep % 2 == 0 ? j : k.points.size() - 1 - j];
+
+            // Change the clock. Record first, then lock (as in "kairos lock").
+            if (p.mhz == 0) {
+                gpu.reset_clocks();
+                state.remove();
+            } else {
+                state.write({kairos::current_pid(), p.mhz});
+                gpu.lock_clocks(p.mhz);
+            }
+
+            ++done;
+            std::cout << "\r  [" << std::right << std::setw(3) << done << "/" << total << "] "
+                      << std::left << std::setw(8) << load_name(k.kind) << std::right
+                      << std::setw(8) << (p.mhz ? std::to_string(p.mhz) + " MHz" : "default")
+                      << "   run " << rep + 1 << "/" << kRepeats << "   " << std::flush;
+
+            if (!sleep_unless_stopped(std::chrono::seconds(kWarmupSeconds))) return false;
+
+            // Measure: energy, launches and the real clock, over secs seconds.
+            kairos::EnergyMeter meter(gpu, source);
+            double clock_sum = 0;
+            int clock_n = 0;
+            const std::uint64_t l0 = load.launches();
+            meter.start();
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(secs);
+            bool stopped = false;
+            while (std::chrono::steady_clock::now() < end) {
+                if (!sleep_unless_stopped(std::chrono::milliseconds(10))) { stopped = true; break; }
+                meter.sample();
+                clock_sum += gpu.sm_clock_mhz();
+                ++clock_n;
+            }
+            const auto r = meter.stop();
+            const std::uint64_t launches = load.launches() - l0;
+            if (stopped) return false;
+            if (launches == 0) {
+                load.stop();
+                throw Error(Code::LoadCuda, "the GPU load stopped during the sweep",
+                            load.error().empty() ? "no launches finished" : load.error());
+            }
+
+            const double mj = r.joules * 1000.0 / launches;
+            const double us = r.seconds * 1e6 / launches;
+            const double actual = clock_n ? clock_sum / clock_n : 0.0;
+            p.mj.push_back(mj);
+            p.us.push_back(us);
+            p.watts.push_back(r.watts);
+            p.actual.push_back(actual);
+            klog::info("sweep", "run", {{"load", load_name(k.kind)}, {"mhz", p.mhz}, {"run", rep + 1},
+                                        {"actual_mhz", actual}, {"mj_per_launch", mj},
+                                        {"us_per_launch", us}, {"watts", r.watts},
+                                        {"launches", launches}});
+        }
+    }
+    load.stop();
+    if (!load.error().empty())
+        throw Error(Code::LoadCuda, "the GPU load stopped during the sweep", load.error());
+    return true;
+}
+
+// A table for one kernel, with every clock compared to the driver default.
+void print_sweep(const SweepKernel& k) {
+    const SweepPoint& def = k.points.front();
+    const double def_mj = mean_of(def.mj), def_us = mean_of(def.us);
+
+    Box box;
+    box.title(std::string("bench sweep: ") + load_name(k.kind), "GPU 0");
+    char head[160];
+    std::snprintf(head, sizeof(head), "%8s  %12s  %12s  %7s  %9s  %9s", "Actual", "Time/launch",
+                  "Energy/launch", "Spread", "Energy", "Time");
+    box.span({"Clock", head, term::bold()});
+    box.separator();
+
+    const SweepPoint* best = nullptr;
+    for (const auto& p : k.points) {
+        if (p.mj.empty()) continue;
+        const double mj = mean_of(p.mj), us = mean_of(p.us);
+        char line[160];
+        if (&p == &def || def_mj <= 0) {
+            std::snprintf(line, sizeof(line), "%4.0f MHz  %9.1f us  %10.3f mJ  %6.1f%%  %9s  %9s",
+                          mean_of(p.actual), us, mj, spread_of(p.mj), "-", "-");
+        } else {
+            std::snprintf(line, sizeof(line), "%4.0f MHz  %9.1f us  %10.3f mJ  %6.1f%%  %+8.1f%%  %+8.1f%%",
+                          mean_of(p.actual), us, mj, spread_of(p.mj),
+                          (mj - def_mj) / def_mj * 100.0, (us - def_us) / def_us * 100.0);
+        }
+        box.span({p.mhz ? std::to_string(p.mhz) + " MHz" : "default", line,
+                  &p == &def ? term::dim() : ""});
+        if (!best || mj < mean_of(best->mj)) best = &p;
+    }
+    if (best && best != &def && def_mj > 0) {
+        const double mj = mean_of(best->mj), us = mean_of(best->us);
+        box.separator();
+        box.span({"Lowest", std::to_string(best->mhz) + " MHz: " + fixed((mj - def_mj) / def_mj * 100.0, 1) +
+                                " % energy, " + fixed((us - def_us) / def_us * 100.0, 1) +
+                                " % time per launch",
+                  term::green()});
+    }
+    std::cout << "\n";
+    box.print();
+}
+
+// Writes every run to a JSON file in the current folder. Returns its name.
+std::string write_sweep_json(kairos::NvmlGpu& gpu, kairos::EnergySource source, int secs,
+                             const std::vector<SweepKernel>& kernels, bool complete) {
+    const std::string now = klog::utc_now();  // 2026-12-20T13:25:01.589Z
+    std::string stamp;
+    for (char c : now.substr(0, 19)) if (c != '-' && c != ':') stamp += c;  // 20261220T132501
+    const std::string path = "kairos-sweep-" + stamp + "Z.json";
+
+    std::ofstream out(path);
+    if (!out) throw Error(Code::StateWrite, "cannot write the result file " + path,
+                          "the file cannot be created in the current folder");
+    out << "{\n"
+        << "  \"kairos\": " << json_str(KAIROS_VERSION) << ",\n"
+        << "  \"test\": \"sweep\",\n"
+        << "  \"time\": " << json_str(now) << ",\n"
+        << "  \"complete\": " << (complete ? "true" : "false") << ",\n"
+        << "  \"gpu\": {\"name\": " << json_str(gpu.name()) << ", \"uuid\": " << json_str(gpu.uuid())
+        << ", \"bus\": " << json_str(gpu.bus_id()) << ", \"driver\": " << json_str(gpu.driver_version())
+        << ", \"nvml\": " << json_str(gpu.nvml_version()) << "},\n"
+        << "  \"energy_source\": " << json_str(kairos::source_name(source)) << ",\n"
+        << "  \"seconds_per_run\": " << secs << ",\n"
+        << "  \"warmup_seconds\": " << kWarmupSeconds << ",\n"
+        << "  \"repeats\": " << kRepeats << ",\n"
+        << "  \"kernels\": [\n";
+    for (std::size_t i = 0; i < kernels.size(); ++i) {
+        const auto& k = kernels[i];
+        out << "    {\"load\": " << json_str(load_name(k.kind)) << ", \"batch\": " << k.batch
+            << ", \"points\": [\n";
+        for (std::size_t j = 0; j < k.points.size(); ++j) {
+            const auto& p = k.points[j];
+            out << "      {\"mhz\": " << p.mhz << ", \"actual_mhz\": " << json_list(p.actual)
+                << ", \"mj_per_launch\": " << json_list(p.mj) << ", \"us_per_launch\": "
+                << json_list(p.us) << ", \"watts\": " << json_list(p.watts) << "}"
+                << (j + 1 < k.points.size() ? "," : "") << "\n";
+        }
+        out << "    ]}" << (i + 1 < kernels.size() ? "," : "") << "\n";
+    }
+    out << "  ]\n}\n";
+    if (!out) throw Error(Code::StateWrite, "cannot write the result file " + path, "the write failed");
+    return path;
+}
+
+int cmd_bench_sweep(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner, const Args& a) {
+    print_gpu(gpu);
+    std::cout << "\n";
+
+    const auto supported = gpu.supported_clocks_mhz();
+    if (supported.size() < 2)
+        throw Error(Code::GpuQuery, "cannot choose the clocks for the sweep",
+                    "the GPU does not report its supported clocks");
+    const std::vector<int> clocks = sweep_clocks(supported);
+    const kairos::EnergySource source = kairos::EnergyMeter(gpu).source();
+
+    std::vector<SweepKernel> kernels;
+    for (auto kind : {kairos::LoadKind::Compute, kairos::LoadKind::Memory}) {
+        if (!a.both_loads && kind != a.load) continue;
+        SweepKernel k{kind, 0, {}};
+        k.points.push_back({});  // the driver default
+        for (int c : clocks) { SweepPoint p; p.mhz = c; k.points.push_back(p); }
+        kernels.push_back(k);
+    }
+    const int runs = static_cast<int>(kernels.size() * kRepeats * (clocks.size() + 1));
+    const int total_s = runs * (kWarmupSeconds + a.secs);
+
+    std::string list;
+    for (int c : clocks) list += (list.empty() ? "" : ", ") + std::to_string(c);
+    row("Clocks", list + " MHz, and the driver default");
+    row("Energy", kairos::source_name(source));
+    row("Runs", std::to_string(runs) + " (" + std::to_string(kRepeats) + " per clock), about " +
+                    std::to_string((total_s + 59) / 60) + " min",
+        term::accent());
+    row("", "Ctrl+C to stop. The clock is reset at the end, also after an error.", term::dim());
+    std::cout << "\n";
+    klog::info("sweep", "started", {{"clocks", list}, {"source", kairos::source_name(source)},
+                                    {"runs", runs}, {"seconds_per_run", a.secs}});
+
+    owner.emplace(gpu.bus_id());
+    if (!owner->acquired()) throw_busy(*owner);
+    kairos::StateFile state(kairos::default_state_dir(), gpu.bus_id());
+    recover(gpu, state);
+
+    bool complete = true;
+    int done = 0;
+    try {
+        for (auto& k : kernels)
+            if (!sweep_kernel(gpu, state, source, a.secs, k, done, runs)) { complete = false; break; }
+    } catch (...) {
+        try { gpu.reset_clocks(); } catch (...) {}
+        state.remove();
+        std::cout << "\n";
+        throw;
+    }
+    gpu.reset_clocks();
+    state.remove();
+    std::cout << "\r" << std::string(60, ' ') << "\r";
+    if (!complete) {
+        klog::info("sweep", "stop requested", {{"runs_done", done}});
+        row("Stopped", "after " + std::to_string(done) + " of " + std::to_string(runs) +
+                           " runs; the clock is reset", term::yellow());
+    }
+
+    for (const auto& k : kernels) print_sweep(k);
+    const std::string path = write_sweep_json(gpu, source, a.secs, kernels, complete);
+    klog::info("sweep", "saved", {{"path", path}, {"complete", complete}});
+    std::cout << "\n";
+    row("Saved", path, term::green());
+    return kOk;
+}
+
 const char* command_name(Command c) {
     switch (c) {
         case Command::Status:  return "status";
@@ -684,6 +994,7 @@ const char* command_name(Command c) {
         case Command::Reset:   return "reset";
         case Command::BenchSensor: return "bench sensor";
         case Command::BenchEnergy: return "bench energy";
+        case Command::BenchSweep:  return "bench sweep";
         case Command::Help:    return "help";
         case Command::Version: return "version";
     }
@@ -741,6 +1052,7 @@ int main(int argc, char** argv) {
                 case Command::Reset:  exit_code = cmd_reset(gpu, owner); break;
                 case Command::BenchSensor: exit_code = cmd_bench_sensor(gpu, args); break;
                 case Command::BenchEnergy: exit_code = cmd_bench_energy(gpu, args); break;
+                case Command::BenchSweep:  exit_code = cmd_bench_sweep(gpu, owner, args); break;
                 default: break;
             }
         } catch (const Error& e) {

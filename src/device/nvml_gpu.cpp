@@ -211,4 +211,19 @@ int NvmlGpu::min_clock_mhz() { return min_mhz_; }
 std::vector<int> NvmlGpu::supported_clocks_mhz() { return supported_; }
 std::string NvmlGpu::bus_id() { return bus_id_; }
 
+std::string NvmlGpu::uuid() {
+    char buf[NVML_DEVICE_UUID_V2_BUFFER_SIZE] = "";
+    return nvmlDeviceGetUUID(dev_, buf, sizeof(buf)) == NVML_SUCCESS ? buf : "";
+}
+
+std::string NvmlGpu::driver_version() {
+    char buf[NVML_SYSTEM_DRIVER_VERSION_BUFFER_SIZE] = "";
+    return nvmlSystemGetDriverVersion(buf, sizeof(buf)) == NVML_SUCCESS ? buf : "";
+}
+
+std::string NvmlGpu::nvml_version() {
+    char buf[NVML_SYSTEM_NVML_VERSION_BUFFER_SIZE] = "";
+    return nvmlSystemGetNVMLVersion(buf, sizeof(buf)) == NVML_SUCCESS ? buf : "";
+}
+
 } //namespace kairos

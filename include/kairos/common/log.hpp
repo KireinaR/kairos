@@ -59,6 +59,9 @@ inline void debug(const char* c, const std::string& m, Fields f = {}) { write(Le
 // with \" \\ and \n escaped. Empty text becomes "".
 std::string quote(const std::string& value);
 
+// The current UTC time, for example 2026-12-19T11:35:12.345Z.
+std::string utc_now();
+
 // Windows: %ProgramData%\kairos\kairos.log
 // Linux:   /var/log/kairos.log as root, else $XDG_STATE_HOME/kairos/kairos.log
 //          (default ~/.local/state/kairos/kairos.log)

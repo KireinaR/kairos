@@ -25,6 +25,12 @@ public:
     int min_clock_mhz() override;
     std::vector<int> supported_clocks_mhz() override;
 
+    // For result files, so a result can be tied to one GPU and driver.
+    // Empty if NVML cannot give the value.
+    std::string uuid();
+    std::string driver_version();
+    std::string nvml_version();
+
 private:
     nvmlDevice_t dev_ = nullptr;
     bool locked_ = false;
