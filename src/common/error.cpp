@@ -30,6 +30,7 @@ const std::vector<CodeInfo>& code_table() {
         {Code::LoadMemory, false, "Not enough free GPU memory for the GPU load"},
         {Code::NoEnergySource, false, "This energy source is not available on this GPU"},
         {Code::EnergyBackwards, false, "The energy counter went backwards (the driver restarted)"},
+        {Code::WarmupUnstable, true, "The GPU temperature did not become stable during the warm-up"},
 
         {Code::DecodeLockFailed, true, "The clock controller could not lock the decode clock"},
         {Code::ControlResetFailed, true, "The clock controller could not reset the clock"},

@@ -182,6 +182,14 @@ std::optional<std::uint64_t> NvmlGpu::energy_mj() {
     return static_cast<std::uint64_t>(mj);
 }
 
+std::optional<int> NvmlGpu::temperature_c() {
+    unsigned int t = 0;
+    const nvmlReturn_t r = nvmlDeviceGetTemperature(dev_, NVML_TEMPERATURE_GPU, &t);
+    if (r == NVML_ERROR_NOT_SUPPORTED) return std::nullopt;
+    check(r, Code::GpuQuery, "cannot read the GPU temperature", "nvmlDeviceGetTemperature");
+    return static_cast<int>(t);
+}
+
 int NvmlGpu::sm_clock_mhz() {
     unsigned int mhz = 0;
     check(nvmlDeviceGetClockInfo(dev_, NVML_CLOCK_SM, &mhz), Code::GpuQuery,

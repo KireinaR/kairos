@@ -1,0 +1,27 @@
+{
+  "kairos": "0.1.0",
+  "test": "sweep",
+  "time": "2026-12-20T16:34:08.386Z",
+  "complete": true,
+  "gpu": {"name": "NVIDIA GeForce RTX 3050 Laptop GPU", "uuid": "GPU-a000d5b2-2020-1665-f2cd-00c30b103d3d", "bus": "00000000:01:00.0", "driver": "621.47", "nvml": "13.621.47"},
+  "energy_source": "energy counter",
+  "seconds_per_run": 3,
+  "warmup_seconds": 1,
+  "repeats": 3,
+  "max_decode_slowdown_pct": 5.0000,
+  "counter_aligned": true,
+  "warmup": {"stable_rise_c": 1.0000, "stable_window_s": 10, "max_warmup_s": 120},
+  "kernels": [
+    {"load": "memory", "batch": 13, "warmup": {"measured": true, "stable": true, "seconds": 63, "start_c": 47, "end_c": 74}, "points": [
+      {"mhz": 0, "actual_mhz": [1927.0000, 1927.0000, 1927.0000], "mj_per_launch": [60.7381, 60.6339, 61.0033], "us_per_launch": [797.3221, 797.2948, 797.2987], "watts": [76.1776, 76.0495, 76.5125], "temperature_c": [75.0000, 72.6667, 73.3333], "unaligned_runs": 0},
+      {"mhz": 405, "actual_mhz": [405.0000, 405.0000, 405.0000], "mj_per_launch": [56.5755, 57.2344, 57.5866], "us_per_launch": [1248.0475, 1254.6522, 1254.7615], "watts": [45.3312, 45.6178, 45.8945], "temperature_c": [70.0000, 68.0000, 69.0000], "unaligned_runs": 0},
+      {"mhz": 645, "actual_mhz": [645.0000, 645.0000, 645.0000], "mj_per_launch": [57.5073, 56.3704, 56.4032], "us_per_launch": [1222.5270, 1222.3420, 1222.5700], "watts": [47.0397, 46.1167, 46.1349], "temperature_c": [69.0000, 68.3333, 68.0000], "unaligned_runs": 0},
+      {"mhz": 885, "actual_mhz": [885.0000, 885.0000, 885.0000], "mj_per_launch": [42.9732, 37.3747, 43.3709], "us_per_launch": [903.0507, 901.4569, 902.9263], "watts": [47.5867, 41.4603, 48.0337], "temperature_c": [69.0000, 69.0000, 68.0000], "unaligned_runs": 0},
+      {"mhz": 1125, "actual_mhz": [1125.0000, 1125.0000, 1125.0000], "mj_per_launch": [40.8195, 41.6792, 40.6316], "us_per_launch": [810.7773, 810.8634, 810.8901], "watts": [50.3461, 51.4010, 50.1074], "temperature_c": [69.0000, 70.0000, 68.0000], "unaligned_runs": 0},
+      {"mhz": 1372, "actual_mhz": [1372.0000, 1372.0000, 1372.0000], "mj_per_launch": [42.4228, 43.6097, 42.3056], "us_per_launch": [800.0452, 799.9569, 799.9806], "watts": [53.0255, 54.5151, 52.8833], "temperature_c": [69.0000, 71.0000, 68.0000], "unaligned_runs": 0},
+      {"mhz": 1612, "actual_mhz": [1612.0000, 1612.0000, 1612.0000], "mj_per_launch": [49.5816, 48.9123, 47.4633], "us_per_launch": [799.3782, 797.2992, 797.2243], "watts": [62.0252, 61.3474, 59.5357], "temperature_c": [70.0000, 72.6667, 69.0000], "unaligned_runs": 0},
+      {"mhz": 1852, "actual_mhz": [1852.0000, 1852.0000, 1852.0000], "mj_per_launch": [56.4021, 56.9102, 55.3344], "us_per_launch": [797.2501, 797.3707, 794.7141], "watts": [70.7458, 71.3723, 69.6280], "temperature_c": [72.0000, 74.0000, 71.0000], "unaligned_runs": 0},
+      {"mhz": 2100, "actual_mhz": [1927.0000, 1927.0000, 1927.0000], "mj_per_launch": [59.0360, 62.1227, 60.6108], "us_per_launch": [797.2776, 797.3723, 794.6067], "watts": [74.0470, 77.9093, 76.2777], "temperature_c": [74.0000, 74.3333, 73.0000], "unaligned_runs": 0}
+    ]}
+  ]
+}

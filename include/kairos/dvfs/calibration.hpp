@@ -1,0 +1,39 @@
+#pragma once
+// The decode clock that Kairos measured for one GPU and driver. "kairos bench
+// sweep" writes it; Kairos reads it to choose the decode clock. Without a
+// calibration, Kairos does not lower the clock: it does not guess a value.
+#include <optional>
+#include <string>
+
+namespace kairos {
+
+struct Calibration {
+    int decode_mhz = 0;
+    double max_slowdown_pct = 0.0;  // the limit used to choose decode_mhz
+    double energy_pct = 0.0;        // measured energy per launch vs the driver default
+    double time_pct = 0.0;          // measured time per launch vs the driver default
+    std::string gpu_uuid;
+    std::string driver;
+    std::string time;    // when it was measured (UTC)
+    std::string source;  // the sweep result file
+};
+
+// Windows: %ProgramData%\kairos   Linux: /var/lib/kairos
+// (not /run: a calibration must stay after a reboot).
+std::string default_data_dir();
+
+// The calibration file for one GPU, in dir.
+std::string calibration_path(const std::string& dir, const std::string& gpu_uuid);
+
+// Writes the file (key=value lines). Throws kairos::Error (KRS-303) on failure.
+void write_calibration(const std::string& path, const Calibration& c);
+
+// The calibration, or nothing if there is no file or it is not valid.
+std::optional<Calibration> read_calibration(const std::string& path);
+
+// True if c was measured on this GPU with this driver. A new driver can
+// change the clocks and the power, so Kairos does not use an old calibration.
+bool calibration_matches(const Calibration& c, const std::string& gpu_uuid,
+                         const std::string& driver);
+
+}  // namespace kairos

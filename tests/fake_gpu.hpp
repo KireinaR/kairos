@@ -19,6 +19,11 @@ public:
     std::vector<int> scripted_supported;  // empty: the GPU does not report them
     std::optional<double> scripted_instant;          // empty: no instant power
     std::optional<std::uint64_t> scripted_energy_mj; // empty: no energy counter
+    std::optional<int> scripted_temp_c;             // empty: no temperature
+    // If > 0: the energy counter grows by energy_step_mj every energy_step_reads reads.
+    int energy_step_reads = 0;
+    std::uint64_t energy_step_mj = 0;
+    int energy_reads = 0;
     int scripted_idle_mhz = 0;
     int scripted_sm_mhz = 0;
 
@@ -31,7 +36,12 @@ public:
     int sm_clock_mhz() override { return scripted_sm_mhz; }
     std::vector<int> supported_clocks_mhz() override { return scripted_supported; }
     std::optional<double> power_instant_watts() override { return scripted_instant; }
-    std::optional<std::uint64_t> energy_mj() override { return scripted_energy_mj; }
+    std::optional<std::uint64_t> energy_mj() override {
+        if (scripted_energy_mj && energy_step_reads > 0 && ++energy_reads % energy_step_reads == 0)
+            *scripted_energy_mj += energy_step_mj;
+        return scripted_energy_mj;
+    }
+    std::optional<int> temperature_c() override { return scripted_temp_c; }
 
     void lock_clocks(int mhz) override {
         if(fail_next_lock) {

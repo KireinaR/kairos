@@ -9,6 +9,9 @@ namespace kairos {
 enum class Phase { Idle, Prefill, Decode };
 
 struct Policy {
+    // The SM clock for decode. Take it from a measurement of this GPU (see
+    // "kairos bench sweep" and calibration.hpp), not from a fixed rule.
+    // 0: no decode lock: the clock stays at the driver default.
     int decode_mhz = 0;
     int min_prefill_tokens = 32;
     int min_switch_interval_ms = 50;

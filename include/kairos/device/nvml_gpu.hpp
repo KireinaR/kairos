@@ -19,6 +19,7 @@ public:
     int sm_clock_mhz() override;
     std::optional<double> power_instant_watts() override;
     std::optional<std::uint64_t> energy_mj() override;
+    std::optional<int> temperature_c() override;
     void lock_clocks(int mhz) override;
     void reset_clocks() override;
     int max_clock_mhz() override;

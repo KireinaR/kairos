@@ -47,6 +47,31 @@ std::vector<int> sweep_clocks(const std::vector<int>& supported, int steps) {
     return out;
 }
 
+bool temperature_stable(const std::vector<int>& per_second, int window_s, double max_rise_c) {
+    if (window_s <= 0 || static_cast<int>(per_second.size()) <= window_s) return false;
+    const int now = per_second.back();
+    const int before = per_second[per_second.size() - 1 - static_cast<std::size_t>(window_s)];
+    return now - before <= max_rise_c;
+}
+
+std::optional<DecodeChoice> choose_decode_clock(const SweepKernel& memory, double max_slowdown_pct) {
+    if (memory.points.empty() || memory.points.front().mhz != 0) return std::nullopt;
+    const SweepPoint& def = memory.points.front();
+    if (def.mj.empty() || def.us.empty()) return std::nullopt;
+    const double def_mj = mean_of(def.mj), def_us = mean_of(def.us);
+    if (def_mj <= 0 || def_us <= 0) return std::nullopt;
+
+    std::optional<DecodeChoice> best;
+    for (const auto& p : memory.points) {
+        if (p.mhz == 0 || p.mj.empty() || p.us.empty()) continue;
+        const double time_pct = (mean_of(p.us) - def_us) / def_us * 100.0;
+        const double energy_pct = (mean_of(p.mj) - def_mj) / def_mj * 100.0;
+        if (time_pct > max_slowdown_pct || energy_pct >= 0.0) continue;
+        if (!best || energy_pct < best->energy_pct) best = DecodeChoice{p.mhz, energy_pct, time_pct};
+    }
+    return best;
+}
+
 std::string json_quote(const std::string& v) {
     std::string out = "\"";
     for (char c : v) {
@@ -72,16 +97,27 @@ void write_sweep_json(std::ostream& out, const SweepInfo& info, const SweepSetti
         << "  \"seconds_per_run\": " << settings.seconds << ",\n"
         << "  \"warmup_seconds\": " << settings.warmup_seconds << ",\n"
         << "  \"repeats\": " << settings.repeats << ",\n"
+        << "  \"max_decode_slowdown_pct\": " << num(settings.max_decode_slowdown_pct) << ",\n"
+        << "  \"counter_aligned\": true,\n"
+        << "  \"warmup\": {\"stable_rise_c\": " << num(settings.stable_rise_c)
+        << ", \"stable_window_s\": " << settings.stable_window_s
+        << ", \"max_warmup_s\": " << settings.max_warmup_s << "},\n"
         << "  \"kernels\": [\n";
     for (std::size_t i = 0; i < kernels.size(); ++i) {
         const auto& k = kernels[i];
         out << "    {\"load\": " << json_quote(load_name(k.kind)) << ", \"batch\": " << k.batch
+            << ", \"warmup\": {\"measured\": " << (k.warmup.measured ? "true" : "false")
+            << ", \"stable\": " << (k.warmup.stable ? "true" : "false")
+            << ", \"seconds\": " << k.warmup.seconds << ", \"start_c\": " << k.warmup.start_c
+            << ", \"end_c\": " << k.warmup.end_c << "}"
             << ", \"points\": [\n";
         for (std::size_t j = 0; j < k.points.size(); ++j) {
             const auto& p = k.points[j];
             out << "      {\"mhz\": " << p.mhz << ", \"actual_mhz\": " << json_list(p.actual)
                 << ", \"mj_per_launch\": " << json_list(p.mj) << ", \"us_per_launch\": "
-                << json_list(p.us) << ", \"watts\": " << json_list(p.watts) << "}"
+                << json_list(p.us) << ", \"watts\": " << json_list(p.watts)
+                << ", \"temperature_c\": " << json_list(p.temp)
+                << ", \"unaligned_runs\": " << p.unaligned << "}"
                 << (j + 1 < k.points.size() ? "," : "") << "\n";
         }
         out << "    ]}" << (i + 1 < kernels.size() ? "," : "") << "\n";

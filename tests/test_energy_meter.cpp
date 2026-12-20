@@ -138,3 +138,60 @@ TEST_CASE("energy: stop() without start() is a bug in the caller") {
     EnergyMeter m(gpu, EnergySource::Average);
     check_code([&] { m.stop(); }, Code::Internal);
 }
+
+// A clock that moves forward by step_us every time it is read.
+struct TickingClock {
+    std::int64_t us = 0;
+    std::int64_t step_us = 1000;
+    EnergyMeter::NowFn fn() {
+        return [this] { return us += step_us; };
+    }
+};
+
+TEST_CASE("energy: aligned counter measures between two counter updates") {
+    FakeGpu gpu;
+    TickingClock clock;              // 1 ms per clock read
+    gpu.scripted_energy_mj = 0;
+    gpu.energy_step_reads = 10;      // the counter moves every 10 reads...
+    gpu.energy_step_mj = 100;        // ...by 100 mJ
+    EnergyMeter m(gpu, EnergySource::Counter, clock.fn());
+    m.align_to_counter(true);
+
+    m.start();
+    for (int i = 0; i < 37; ++i) gpu.energy_mj();  // time passes; not a whole number of steps
+    const auto r = m.stop();
+
+    CHECK(r.aligned);
+    // Both ends are at a counter update, so the energy is a whole number of steps.
+    const double steps = r.joules / 0.1;
+    CHECK(steps == doctest::Approx(static_cast<double>(static_cast<long>(steps + 0.5))));
+    CHECK(r.joules > 0.0);
+    CHECK(r.seconds > 0.0);
+}
+
+TEST_CASE("energy: a counter that does not change gives an unaligned result") {
+    FakeGpu gpu;
+    TickingClock clock;
+    clock.step_us = 10'000;        // 10 ms per read: the 1 s limit comes quickly
+    gpu.scripted_energy_mj = 500;  // never changes
+    EnergyMeter m(gpu, EnergySource::Counter, clock.fn());
+    m.align_to_counter(true, 100);
+    m.start();
+    const auto r = m.stop();
+    CHECK_FALSE(r.aligned);
+    CHECK(r.joules == doctest::Approx(0.0));
+}
+
+TEST_CASE("energy: without alignment the meter does not wait") {
+    FakeGpu gpu;
+    FakeClock clock;  // does not move by itself
+    gpu.scripted_energy_mj = 0;
+    gpu.energy_step_reads = 1000;
+    gpu.energy_step_mj = 1;
+    EnergyMeter m(gpu, EnergySource::Counter, clock.fn());
+    m.start();
+    clock.us = 1'000'000;
+    const auto r = m.stop();
+    CHECK_FALSE(r.aligned);
+    CHECK(r.seconds == doctest::Approx(1.0));
+}

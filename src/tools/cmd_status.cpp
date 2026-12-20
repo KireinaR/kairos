@@ -1,6 +1,8 @@
 #include "commands.hpp"
 #include "output.hpp"
 
+#include "kairos/dvfs/calibration.hpp"
+
 namespace kairos::tools {
 
 // ---------------------------------------------------------------------------
@@ -23,6 +25,23 @@ int cmd_status(kairos::NvmlGpu& gpu) {
              {"Steps", supported.empty() ? std::string("not reported")
                                          : std::to_string(supported.size()) + " clocks"});
     klog::info("status", "read", {{"sm_mhz", clock}, {"watts", watts}});
+
+    // The decode clock, if a sweep measured one for this GPU and driver.
+    const std::string uuid = gpu.uuid();
+    const auto cal = kairos::read_calibration(kairos::calibration_path(kairos::default_data_dir(), uuid));
+    box.separator();
+    if (!cal) {
+        box.span({"Decode", "not calibrated: run \"kairos bench sweep memory\" as administrator",
+                  term::dim()});
+    } else if (!kairos::calibration_matches(*cal, uuid, gpu.driver_version())) {
+        box.span({"Decode", "the calibration is for driver " + cal->driver + ": run the sweep again",
+                  term::yellow()});
+    } else {
+        box.span({"Decode", std::to_string(cal->decode_mhz) + " MHz (" + fixed(cal->energy_pct, 1) +
+                                " % energy, " + (cal->time_pct >= 0 ? "+" : "") + fixed(cal->time_pct, 1) +
+                                " % time, measured " +
+                                cal->time.substr(0, 10) + ")"});
+    }
 
     kairos::StateFile state(kairos::default_state_dir(), gpu.bus_id());
 

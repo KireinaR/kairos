@@ -54,12 +54,46 @@ double EnergyMeter::read_power() {
     return gpu_.power_watts();
 }
 
+void EnergyMeter::align_to_counter(bool on, int timeout_ms) {
+    align_ = on;
+    align_timeout_ms_ = timeout_ms;
+}
+
+bool EnergyMeter::wait_counter_change(std::uint64_t from, std::int64_t& t, std::uint64_t& mj) {
+    const std::int64_t deadline = now_us_() + static_cast<std::int64_t>(align_timeout_ms_) * 1000;
+    // No sleep: a sleep can last ~15 ms on Windows, much longer than one read.
+    // The read limit stops the loop also when the clock does not move (tests).
+    for (long reads = 0; reads < 10'000'000; ++reads) {
+        const std::uint64_t v = gpu_.energy_mj().value();
+        t = now_us_();
+        if (v != from) {
+            mj = v;
+            return true;
+        }
+        if (t >= deadline) break;
+    }
+    return false;
+}
+
 void EnergyMeter::start() {
     t_start_ = now_us_();
     joules_ = 0.0;
     samples_ = 0;
+    aligned_start_ = false;
     if(source_ == EnergySource::Counter) {
         mj_start_ = gpu_.energy_mj().value();
+        if (align_) {
+            std::int64_t t = 0;
+            std::uint64_t mj = 0;
+            if (wait_counter_change(mj_start_, t, mj)) {
+                t_start_ = t;
+                mj_start_ = mj;
+                aligned_start_ = true;
+            } else {
+                log::warn("energy", "counter did not change: start not aligned",
+                          {{"timeout_ms", align_timeout_ms_}});
+            }
+        }
     } else {
         w_last_ = read_power();
         t_last_ = t_start_;
@@ -85,8 +119,20 @@ EnergyResult EnergyMeter::stop() {
     r.source = source_;
 
     if(source_ == EnergySource::Counter) {
-        const std::int64_t t = now_us_();
-        const std::uint64_t mj = gpu_.energy_mj().value();
+        std::int64_t t = now_us_();
+        std::uint64_t mj = gpu_.energy_mj().value();
+        if (align_ && aligned_start_) {
+            std::int64_t t2 = 0;
+            std::uint64_t mj2 = 0;
+            if (wait_counter_change(mj, t2, mj2)) {
+                t = t2;
+                mj = mj2;
+                r.aligned = true;
+            } else {
+                log::warn("energy", "counter did not change: stop not aligned",
+                          {{"timeout_ms", align_timeout_ms_}});
+            }
+        }
         running_ = false;
         if (mj < mj_start_)
             throw Error(Code::EnergyBackwards, "the energy measurement is not valid",
@@ -103,7 +149,8 @@ EnergyResult EnergyMeter::stop() {
     r.watts = r.seconds > 0.0 ? r.joules / r.seconds : 0.0;
 
     log::debug("energy", "measured", {{"source", source_name(source_)}, {"joules", r.joules},
-                                       {"seconds", r.seconds}, {"samples", r.samples}});
+                                       {"seconds", r.seconds}, {"samples", r.samples},
+                                       {"aligned", r.aligned}});
     return r;
 }
 

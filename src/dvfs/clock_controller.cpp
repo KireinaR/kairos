@@ -20,11 +20,13 @@ ClockController::ClockController(Gpu& gpu, Policy policy, NowFn now_ms)
                        steady_clock::now().time_since_epoch()).count();
         };
     }
-    int mhz = (policy_.decode_mhz > 0) ? policy_.decode_mhz : gpu_.max_clock_mhz() * 45 / 100;
-    mhz = std::min(mhz, gpu_.max_clock_mhz());
-    if (gpu_.min_clock_mhz() > 0) mhz = std::max(mhz, gpu_.min_clock_mhz());
-    // Use a clock the GPU really supports, so the lock gives the value we expect.
-    decode_mhz_ = nearest_supported(mhz, gpu_.supported_clocks_mhz());
+    if (policy_.decode_mhz > 0) {
+        int mhz = std::min(policy_.decode_mhz, gpu_.max_clock_mhz());
+        if (gpu_.min_clock_mhz() > 0) mhz = std::max(mhz, gpu_.min_clock_mhz());
+        // Use a clock the GPU really supports, so the lock gives the value we expect.
+        decode_mhz_ = nearest_supported(mhz, gpu_.supported_clocks_mhz());
+    }
+    // else decode_mhz_ stays 0: no decode lock. Kairos does not guess a clock.
     log::debug("control", "policy", {{"decode_mhz", decode_mhz_},
                                      {"min_prefill_tokens", policy_.min_prefill_tokens},
                                      {"min_switch_ms", policy_.min_switch_interval_ms}});
@@ -60,7 +62,7 @@ void ClockController::on_batch(int n_tokens) {
     }
 
     //Decode
-    if(locked_) {
+    if(locked_ || decode_mhz_ == 0) {  // already locked, or no decode clock to lock
         phase_ = Phase::Decode;
         return;
     }

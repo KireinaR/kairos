@@ -1,6 +1,7 @@
 #include "commands.hpp"
 #include "output.hpp"
 
+#include "kairos/dvfs/calibration.hpp"
 #include "kairos/platform/shutdown.hpp"
 #include "kairos/profiler/energy_meter.hpp"
 #include "kairos/profiler/load.hpp"
@@ -9,6 +10,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -17,7 +19,49 @@ namespace kairos::tools {
 
 namespace {
 
-// Measures one kernel at every clock, set.repeats times. Odd runs go from high to
+// Runs the load at the driver default clock until the temperature is stable
+// (see SweepSettings). Returns false if Ctrl+C stopped it.
+bool warm_up(kairos::NvmlGpu& gpu, const kairos::SweepSettings& set, kairos::SweepKernel& k) {
+    gpu.reset_clocks();
+    auto& w = k.warmup;
+    const auto first = gpu.temperature_c();
+    if (!first) {
+        // No temperature: warm up for the window time, without a check.
+        klog::warn("sweep", "no GPU temperature: fixed warm-up", {{"seconds", set.stable_window_s}});
+        w.seconds = set.stable_window_s;
+        return sleep_unless_stopped(std::chrono::seconds(set.stable_window_s));
+    }
+    w.measured = true;
+    w.start_c = *first;
+    std::vector<int> temps{*first};
+    while (true) {
+        if (!sleep_unless_stopped(std::chrono::seconds(1))) return false;
+        temps.push_back(gpu.temperature_c().value_or(temps.back()));
+        w.seconds = static_cast<int>(temps.size()) - 1;
+        std::cout << "\r  warm-up  " << std::left << std::setw(8) << load_name(k.kind) << std::right
+                  << std::setw(4) << temps.back() << " C   " << std::setw(3) << w.seconds << " s   "
+                  << std::flush;
+        if (kairos::temperature_stable(temps, set.stable_window_s, set.stable_rise_c)) {
+            w.stable = true;
+            break;
+        }
+        if (w.seconds >= set.max_warmup_s) break;
+    }
+    w.end_c = temps.back();
+    klog::info("sweep", "warm-up done", {{"load", load_name(k.kind)}, {"seconds", w.seconds},
+                                         {"start_c", w.start_c}, {"end_c", w.end_c},
+                                         {"stable", w.stable}});
+    if (!w.stable) {
+        std::cout << "\n";
+        warn("sweep", Code::WarmupUnstable,
+             "the GPU temperature was still rising after " + std::to_string(w.seconds) + " s",
+             std::to_string(w.start_c) + " C to " + std::to_string(w.end_c) + " C",
+             "the results can drift with temperature; compare the temperature column");
+    }
+    return true;
+}
+
+// Measures one kernel at every clock, set.repeats times, after a warm-up. Odd runs go from high to
 // low, even runs from low to high: if the GPU slowly gets hotter, that affects
 // all clocks the same way, not only the last ones.
 // Returns false if Ctrl+C stopped it. Throws on an error.
@@ -27,6 +71,7 @@ bool sweep_kernel(kairos::NvmlGpu& gpu, const kairos::StateFile& state,
     kairos::GpuLoad load(k.kind);
     k.batch = load.batch();
     klog::info("sweep", "kernel started", {{"load", load_name(k.kind)}, {"batch", k.batch}});
+    if (!warm_up(gpu, set, k)) return false;
 
     for (int rep = 0; rep < set.repeats; ++rep) {
         for (std::size_t j = 0; j < k.points.size(); ++j) {
@@ -51,10 +96,13 @@ bool sweep_kernel(kairos::NvmlGpu& gpu, const kairos::StateFile& state,
 
             // Measure: energy, launches and the real clock, over secs seconds.
             kairos::EnergyMeter meter(gpu, source);
-            double clock_sum = 0;
-            int clock_n = 0;
-            const std::uint64_t l0 = load.launches();
+            meter.align_to_counter(true);  // only acts on the counter source
+            double clock_sum = 0, temp_sum = 0;
+            int clock_n = 0, temp_n = 0;
             meter.start();
+            // Count launches from the moment start() returns: with alignment,
+            // that is the moment of the counter update.
+            const std::uint64_t l0 = load.launches();
             const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(set.seconds);
             bool stopped = false;
             while (std::chrono::steady_clock::now() < end) {
@@ -62,6 +110,9 @@ bool sweep_kernel(kairos::NvmlGpu& gpu, const kairos::StateFile& state,
                 meter.sample();
                 clock_sum += gpu.sm_clock_mhz();
                 ++clock_n;
+                if (clock_n % 50 == 0) {  // about twice per second is enough for temperature
+                    if (const auto t = gpu.temperature_c()) { temp_sum += *t; ++temp_n; }
+                }
             }
             const auto r = meter.stop();
             const std::uint64_t launches = load.launches() - l0;
@@ -79,6 +130,8 @@ bool sweep_kernel(kairos::NvmlGpu& gpu, const kairos::StateFile& state,
             p.us.push_back(us);
             p.watts.push_back(r.watts);
             p.actual.push_back(actual);
+            if (source == kairos::EnergySource::Counter && !r.aligned) ++p.unaligned;
+            if (temp_n > 0) p.temp.push_back(temp_sum / temp_n);
             klog::info("sweep", "run", {{"load", load_name(k.kind)}, {"mhz", p.mhz}, {"run", rep + 1},
                                         {"actual_mhz", actual}, {"mj_per_launch", mj},
                                         {"us_per_launch", us}, {"watts", r.watts},
@@ -91,6 +144,11 @@ bool sweep_kernel(kairos::NvmlGpu& gpu, const kairos::StateFile& state,
     return true;
 }
 
+// Mean temperature of the runs of one clock, for the table. "-" if unknown.
+std::string temp_text(const kairos::SweepPoint& p) {
+    return p.temp.empty() ? std::string("-") : fixed(kairos::mean_of(p.temp), 0) + " C";
+}
+
 // A table for one kernel, with every clock compared to the driver default.
 void print_sweep(const kairos::SweepKernel& k) {
     const kairos::SweepPoint& def = k.points.front();
@@ -99,8 +157,16 @@ void print_sweep(const kairos::SweepKernel& k) {
     Box box;
     box.title(std::string("bench sweep: ") + load_name(k.kind), "GPU 0");
     char head[160];
-    std::snprintf(head, sizeof(head), "%8s  %12s  %12s  %7s  %9s  %9s", "Actual", "Time/launch",
-                  "Energy/launch", "Spread", "Energy", "Time");
+    std::snprintf(head, sizeof(head), "%8s  %5s  %12s  %12s  %7s  %9s  %9s", "Actual", "Temp",
+                  "Time/launch", "Energy/launch", "Spread", "Energy", "Time");
+    const auto& w = k.warmup;
+    if (w.measured)
+        box.span({"Warm-up", std::to_string(w.start_c) + " C to " + std::to_string(w.end_c) + " C in " +
+                                 std::to_string(w.seconds) + " s" + (w.stable ? ", stable" : ", still rising"),
+                  w.stable ? "" : term::yellow()});
+    else
+        box.span({"Warm-up", std::to_string(w.seconds) + " s, no temperature reading", term::dim()});
+    box.separator();
     box.span({"Clock", head, term::bold()});
     box.separator();
 
@@ -110,11 +176,12 @@ void print_sweep(const kairos::SweepKernel& k) {
         const double mj = kairos::mean_of(p.mj), us = kairos::mean_of(p.us);
         char line[160];
         if (&p == &def || def_mj <= 0) {
-            std::snprintf(line, sizeof(line), "%4.0f MHz  %9.1f us  %10.3f mJ  %6.1f%%  %9s  %9s",
-                          kairos::mean_of(p.actual), us, mj, kairos::spread_of(p.mj), "-", "-");
+            std::snprintf(line, sizeof(line), "%4.0f MHz  %5s  %9.1f us  %10.3f mJ  %6.1f%%  %9s  %9s",
+                          kairos::mean_of(p.actual), temp_text(p).c_str(), us, mj,
+                          kairos::spread_of(p.mj), "-", "-");
         } else {
-            std::snprintf(line, sizeof(line), "%4.0f MHz  %9.1f us  %10.3f mJ  %6.1f%%  %+8.1f%%  %+8.1f%%",
-                          kairos::mean_of(p.actual), us, mj, kairos::spread_of(p.mj),
+            std::snprintf(line, sizeof(line), "%4.0f MHz  %5s  %9.1f us  %10.3f mJ  %6.1f%%  %+8.1f%%  %+8.1f%%",
+                          kairos::mean_of(p.actual), temp_text(p).c_str(), us, mj, kairos::spread_of(p.mj),
                           (mj - def_mj) / def_mj * 100.0, (us - def_us) / def_us * 100.0);
         }
         box.span({p.mhz ? std::to_string(p.mhz) + " MHz" : "default", line,
@@ -193,6 +260,9 @@ int cmd_bench_sweep(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owne
     row("Runs", std::to_string(runs) + " (" + std::to_string(set.repeats) + " per clock), about " +
                     std::to_string((total_s + 59) / 60) + " min",
         term::accent());
+    row("Warm-up", "before each kernel, until the temperature rises by at most " +
+                       fixed(set.stable_rise_c, 0) + " C in " + std::to_string(set.stable_window_s) +
+                       " s (at most " + std::to_string(set.max_warmup_s) + " s)");
     row("", "Ctrl+C to stop. The clock is reset at the end, also after an error.", term::dim());
     std::cout << "\n";
     klog::info("sweep", "started", {{"clocks", list}, {"source", kairos::source_name(source)},
@@ -225,9 +295,44 @@ int cmd_bench_sweep(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owne
 
     for (const auto& k : kernels) print_sweep(k);
     const std::string path = save_sweep(gpu, source, set, kernels, complete);
-    klog::info("sweep", "saved", {{"path", path}, {"complete", complete}});
+    std::error_code ec;
+    const std::string full = std::filesystem::absolute(path, ec).string();
+    klog::info("sweep", "saved", {{"path", full}, {"complete", complete}});
     std::cout << "\n";
-    row("Saved", path, term::green());
+    row("Saved", ec ? path : full, term::green());
+
+    // The decode clock for this GPU, from the memory kernel. Only from a
+    // complete sweep: a stopped sweep may miss the best clock.
+    for (const auto& k : kernels) {
+        if (k.kind != kairos::LoadKind::Memory) continue;
+        if (!complete) {
+            row("Decode", "not chosen: the sweep was stopped", term::yellow());
+            break;
+        }
+        const auto choice = kairos::choose_decode_clock(k, set.max_decode_slowdown_pct);
+        if (!choice) {
+            row("Decode", "no clock uses less energy within +" + fixed(set.max_decode_slowdown_pct, 0) +
+                              " % time: Kairos keeps the driver default",
+                term::yellow());
+            break;
+        }
+        kairos::Calibration cal;
+        cal.decode_mhz = choice->mhz;
+        cal.max_slowdown_pct = set.max_decode_slowdown_pct;
+        cal.energy_pct = choice->energy_pct;
+        cal.time_pct = choice->time_pct;
+        cal.gpu_uuid = gpu.uuid();
+        cal.driver = gpu.driver_version();
+        cal.time = klog::utc_now();
+        cal.source = ec ? path : full;
+        const std::string cal_path = kairos::calibration_path(kairos::default_data_dir(), cal.gpu_uuid);
+        kairos::write_calibration(cal_path, cal);
+        row("Decode", std::to_string(choice->mhz) + " MHz: " + fixed(choice->energy_pct, 1) +
+                          " % energy, " + (choice->time_pct >= 0 ? "+" : "") + fixed(choice->time_pct, 1) +
+                          " % time (limit +" + fixed(set.max_decode_slowdown_pct, 0) + " %)",
+            term::green());
+        row("", "Saved as the decode clock for this GPU and driver: " + cal_path, term::dim());
+    }
     return kOk;
 }
 

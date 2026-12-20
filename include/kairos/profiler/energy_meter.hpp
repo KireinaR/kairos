@@ -22,6 +22,7 @@ struct EnergyResult {
     double watts = 0.0;  // joules / seconds
     EnergySource source = EnergySource::Average;
     int samples = 0;     // power readings used (0 for the counter)
+    bool aligned = false;  // counter: start and stop were at a counter update
 };
 
 // Measures the GPU energy between start() and stop().
@@ -37,12 +38,24 @@ public:
 
     EnergySource source() const { return source_; }
 
+    // Counter only. The counter changes only every ~100 ms, so a start or stop
+    // between two updates can miss up to one update at each end. With this
+    // on, start() and stop() wait for the next counter update and take the
+    // time at that moment: energy and time then cover exactly the same
+    // interval. Waits at most timeout_ms at each end; if the counter does not
+    // change in time, the result is measured without alignment.
+    void align_to_counter(bool on, int timeout_ms = 1000);
+
     void start();
     void sample();
     EnergyResult stop();
 
 private:
     double read_power();  // from the Instant or Average source
+
+    // Waits until the counter is no longer `from`. On success, t and mj are
+    // the time and the counter at that moment.
+    bool wait_counter_change(std::uint64_t from, std::int64_t& t, std::uint64_t& mj);
 
     Gpu& gpu_;
     EnergySource source_;
@@ -55,6 +68,9 @@ private:
     double w_last_ = 0.0;
     double joules_ = 0.0;         // power sources: running total
     int samples_ = 0;
+    bool align_ = false;
+    int align_timeout_ms_ = 1000;
+    bool aligned_start_ = false;
 };
 
 }

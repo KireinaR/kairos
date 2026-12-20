@@ -71,8 +71,9 @@ too slow, the total energy can increase.
 
 - Finds the phase from the batch size, locks the decode clock and limits how
   often it switches.
-- Calculates the decode clock from the limits of the GPU. It does not use
-  fixed clock values.
+- Uses a decode clock that `kairos bench sweep` measured on this GPU and
+  driver. Without this calibration, Kairos does not lower the clock: it does
+  not guess a value.
 
 **Safety**
 
@@ -165,6 +166,9 @@ The tests use a simulated GPU. They do not need a GPU or the CUDA Toolkit.
 | `kairos` or `kairos status`    | Show the GPU, the SM clock limits, the power and the owner of the GPU. Does not change the clock. |
 | `kairos lock <MHz> [seconds]`  | Lock the SM clock for a number of seconds (default 5). Needs administrator rights. |
 | `kairos reset`                 | Reset the SM clock to the driver default. Needs administrator rights. |
+| `kairos bench sensor [secs]`   | Measure how often each power source of the GPU gives a new value. |
+| `kairos bench energy [secs] [compute\|memory]` | Measure the energy of a GPU load with every energy source. |
+| `kairos bench sweep [compute\|memory\|both] [secs]` | Measure the energy and time per launch at a range of locked clocks. Saves a JSON file, and saves the decode clock for this GPU. Needs administrator rights. |
 | `kairos help`                  | Show the commands. |
 | `kairos version`               | Show the version. |
 
@@ -183,6 +187,20 @@ During `kairos lock`, press Ctrl+C to stop early. Kairos then resets the clock.
 | 1         | Error (Kairos shows the cause) |
 | 2         | Another Kairos process controls the GPU |
 | 64        | The command line is not correct |
+
+### Decode clock (calibration)
+
+`kairos bench sweep` (with the memory kernel) selects the decode clock: the
+clock with the lowest energy per launch that is at most 5 % slower than the
+driver default. Kairos saves it for this GPU and driver:
+
+| Platform | Calibration file |
+|----------|------------------|
+| Windows  | `%ProgramData%\kairos\calibration-<GPU UUID>.txt` |
+| Linux    | `/var/lib/kairos/calibration-<GPU UUID>.txt` |
+
+`kairos status` shows the decode clock. After a driver update, run the sweep
+again: Kairos does not use a calibration from a different driver.
 
 ## Errors
 
@@ -221,6 +239,7 @@ error[KRS-204]: cannot lock the SM clock to 900 MHz
 | KRS-402 | Not enough free GPU memory for the GPU load |
 | KRS-403 | This energy source is not available on this GPU |
 | KRS-404 | The energy counter went backwards (the driver restarted) |
+| KRS-405 | Warning: the GPU temperature did not become stable during the warm-up |
 | **Clock controller** | |
 | KRS-501 | Warning: the clock controller could not lock the decode clock |
 | KRS-502 | Warning: the clock controller could not reset the clock |

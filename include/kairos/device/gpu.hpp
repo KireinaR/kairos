@@ -27,6 +27,8 @@ public:
   virtual std::optional<double> power_instant_watts() { return std::nullopt; }
   // Energy used since the driver was loaded, in millijoules.
   virtual std::optional<std::uint64_t> energy_mj() { return std::nullopt; }
+  // GPU core temperature in degrees Celsius. Empty if not supported.
+  virtual std::optional<int> temperature_c() { return std::nullopt; }
 };
 
 }

@@ -35,6 +35,7 @@ enum class Code : int {
     LoadMemory = 402,
     NoEnergySource = 403,
     EnergyBackwards = 404,
+    WarmupUnstable = 405,  // warning
 
     DecodeLockFailed = 501,    // warning
     ControlResetFailed = 502,  // warning

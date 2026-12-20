@@ -4,6 +4,8 @@
 
 #include <sstream>
 #include <string>
+#include <initializer_list>
+#include <tuple>
 #include <vector>
 
 using namespace kairos;
@@ -69,4 +71,82 @@ TEST_CASE("sweep: the result file has every run and the test settings") {
     int depth = 0;
     for (char c : j) depth += (c == '{' || c == '[') - (c == '}' || c == ']');
     CHECK(depth == 0);
+}
+
+TEST_CASE("sweep: the temperature is stable when it stops rising") {
+    // Needs more readings than the window.
+    CHECK_FALSE(temperature_stable({50, 50, 50}, 10, 1.0));
+    // Rising 1 C per second: not stable.
+    std::vector<int> rising;
+    for (int i = 0; i < 20; ++i) rising.push_back(50 + i);
+    CHECK_FALSE(temperature_stable(rising, 10, 1.0));
+    // Flat for the last 10 s: stable.
+    std::vector<int> flat = rising;
+    for (int i = 0; i < 10; ++i) flat.push_back(69);
+    CHECK(temperature_stable(flat, 10, 1.0));
+    // A rise of exactly the limit is still stable; falling is stable.
+    std::vector<int> edge(11, 60);
+    edge.back() = 61;
+    CHECK(temperature_stable(edge, 10, 1.0));
+    std::vector<int> falling{70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60};
+    CHECK(temperature_stable(falling, 10, 1.0));
+    CHECK_FALSE(temperature_stable(flat, 0, 1.0));
+}
+
+TEST_CASE("sweep: the result file records the warm-up and the temperatures") {
+    SweepKernel k;
+    k.warmup.measured = true;
+    k.warmup.stable = true;
+    k.warmup.seconds = 74;
+    k.warmup.start_c = 52;
+    k.warmup.end_c = 68;
+    SweepPoint p;
+    p.temp = {67.5, 68.0};
+    k.points = {p};
+    std::ostringstream out;
+    write_sweep_json(out, SweepInfo{}, SweepSettings{}, {k}, true);
+    const std::string j = out.str();
+    CHECK(j.find("\"warmup\": {\"measured\": true, \"stable\": true, \"seconds\": 74, \"start_c\": 52, \"end_c\": 68}") != std::string::npos);
+    CHECK(j.find("\"temperature_c\": [67.5000, 68.0000]") != std::string::npos);
+    CHECK(j.find("\"max_warmup_s\": 120") != std::string::npos);
+}
+
+// A memory kernel with one run per clock: {mhz, mj, us}.
+static SweepKernel memory_with(std::initializer_list<std::tuple<int, double, double>> pts) {
+    SweepKernel k;
+    k.kind = LoadKind::Memory;
+    for (const auto& [mhz, mj, us] : pts) {
+        SweepPoint p;
+        p.mhz = mhz;
+        p.mj = {mj};
+        p.us = {us};
+        k.points.push_back(p);
+    }
+    return k;
+}
+
+TEST_CASE("sweep: the decode clock is the lowest energy within the time limit") {
+    // Data like the RTX 3050 sweep: default 47.8 mJ, 815 us.
+    const auto k = memory_with({{0, 47.8, 815.1},
+                                {885, 28.5, 950.8},    // -40 %, but +16.6 % time
+                                {1125, 26.0, 835.3},   // -45.6 %, +2.5 % time
+                                {1372, 28.9, 823.2},   // -39.5 %, +1.0 % time
+                                {1852, 44.1, 812.8}});
+    const auto c = choose_decode_clock(k, 5.0);
+    REQUIRE(c);
+    CHECK(c->mhz == 1125);
+    CHECK(c->energy_pct == doctest::Approx(-45.6).epsilon(0.01));
+    CHECK(c->time_pct == doctest::Approx(2.48).epsilon(0.01));
+
+    // A stricter limit picks a faster clock.
+    const auto strict = choose_decode_clock(k, 2.0);
+    REQUIRE(strict);
+    CHECK(strict->mhz == 1372);
+}
+
+TEST_CASE("sweep: no decode clock when nothing saves energy, or no default") {
+    CHECK_FALSE(choose_decode_clock(memory_with({{0, 10.0, 100.0}, {900, 11.0, 101.0}}), 5.0));
+    CHECK_FALSE(choose_decode_clock(memory_with({{0, 10.0, 100.0}, {900, 5.0, 200.0}}), 5.0));
+    CHECK_FALSE(choose_decode_clock(memory_with({{900, 5.0, 100.0}}), 5.0));  // no default
+    CHECK_FALSE(choose_decode_clock(SweepKernel{}, 5.0));
 }
