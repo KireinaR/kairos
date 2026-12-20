@@ -18,8 +18,14 @@ add_library(kairos_core
     src/platform/state_file.cpp
     src/profiler/energy_meter.cpp
     src/profiler/sensor.cpp
+    src/profiler/sweep.cpp
 )
 target_include_directories(kairos_core PUBLIC include)
+
+# The command line of the kairos program: pure logic, also used by the tests
+add_library(kairos_cli src/tools/cli.cpp)
+target_include_directories(kairos_cli PUBLIC src/tools)
+target_link_libraries(kairos_cli PUBLIC kairos_core)
 
 # NVIDIA backend and the kairos program
 if(KAIROS_WITH_NVML)
@@ -53,8 +59,16 @@ if(KAIROS_WITH_NVML)
     target_include_directories(kairos_gpu_nvml PUBLIC include)
     target_link_libraries(kairos_gpu_nvml PUBLIC CUDA::nvml kairos_core)
 
-    add_executable(kairos src/tools/main.cpp)
-    target_link_libraries(kairos PRIVATE kairos_core kairos_gpu_nvml kairos_load)
+    add_executable(kairos
+        src/tools/main.cpp
+        src/tools/output.cpp
+        src/tools/commands.cpp
+        src/tools/cmd_status.cpp
+        src/tools/cmd_lock.cpp
+        src/tools/cmd_bench.cpp
+        src/tools/cmd_sweep.cpp
+    )
+    target_link_libraries(kairos PRIVATE kairos_cli kairos_core kairos_gpu_nvml kairos_load)
     target_compile_definitions(kairos PRIVATE KAIROS_VERSION="${PROJECT_VERSION}")
 endif()
 
@@ -69,9 +83,9 @@ if(KAIROS_BUILD_TESTS)
     FetchContent_MakeAvailable(doctest)
 
     enable_testing()
-    add_executable(kairos_tests tests/test_clock_controller.cpp tests/test_state_file.cpp tests/test_sensor.cpp tests/test_errors.cpp tests/test_energy_meter.cpp)
+    add_executable(kairos_tests tests/test_clock_controller.cpp tests/test_state_file.cpp tests/test_sensor.cpp tests/test_errors.cpp tests/test_energy_meter.cpp tests/test_cli.cpp tests/test_sweep.cpp)
     target_include_directories(kairos_tests PRIVATE tests)
     target_compile_definitions(kairos_tests PRIVATE KAIROS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-    target_link_libraries(kairos_tests PRIVATE kairos_core doctest::doctest)
+    target_link_libraries(kairos_tests PRIVATE kairos_cli kairos_core doctest::doctest)
     add_test(NAME kairos_tests COMMAND kairos_tests)
 endif()

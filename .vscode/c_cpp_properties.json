@@ -5,6 +5,7 @@
             "includePath": [
                 "${workspaceFolder}/include",
                 "${workspaceFolder}/tests",
+                "${workspaceFolder}/src/tools",
                 "${workspaceFolder}/build/_deps/doctest-src",
                 "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.3/include"
             ],

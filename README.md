@@ -307,9 +307,10 @@ include/kairos/    Public headers, in the same folders as src/
 src/
   device/          GPU interface and the NVML backend
   dvfs/            Clock control: phase logic, supported clocks
-  profiler/        Measurement: power sensor analysis
+  profiler/        Measurement: GPU load kernels, power sensors, energy meter, sweep
   platform/        Operating system: owner lock, state file, shutdown
-  common/          Logging and console output
-  tools/           The kairos program
+  common/          Error codes, logging and console colours
+  tools/           The kairos program: command line, output, one file per command
 tests/             Unit tests and the simulated GPU
+results/           Measured results: a JSON data file and a report for each test
 ```

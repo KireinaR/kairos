@@ -1,0 +1,56 @@
+#include "commands.hpp"
+#include "output.hpp"
+
+namespace kairos::tools {
+
+// ---------------------------------------------------------------------------
+// Commands
+
+// Read only: it does not change the clock and does not remove a state file.
+int cmd_status(kairos::NvmlGpu& gpu) {
+    const auto supported = gpu.supported_clocks_mhz();
+    const double watts = gpu.power_watts();
+    const int clock = gpu.sm_clock_mhz();
+
+    Box box;
+    box.title(std::string("kairos ") + KAIROS_VERSION, "GPU 0");
+    box.pair({"Name", gpu.name(), term::bold()}, {"Bus ID", gpu.bus_id()});
+    box.separator();
+    box.pair({"SM clock", std::to_string(clock) + " MHz"},
+             {"Lockable", std::to_string(gpu.min_clock_mhz()) + " - " +
+                              std::to_string(gpu.max_clock_mhz()) + " MHz"});
+    box.pair({"Power", fixed1(watts) + " W"},
+             {"Steps", supported.empty() ? std::string("not reported")
+                                         : std::to_string(supported.size()) + " clocks"});
+    klog::info("status", "read", {{"sm_mhz", clock}, {"watts", watts}});
+
+    kairos::StateFile state(kairos::default_state_dir(), gpu.bus_id());
+
+    // Try the owner lock for a moment to see if another Kairos runs.
+    // The lock is released at the end of this function.
+    kairos::OwnerLock probe(gpu.bus_id());
+    if (!probe.acquired()) {
+        // The owner writes its PID to the state file while the clock is locked.
+        std::string who = "another Kairos process";
+        if (const auto rec = state.read())
+            who += " (PID " + std::to_string(rec->pid) + ", " + std::to_string(rec->mhz) +
+                   " MHz locked)";
+        box.separator();
+        box.span({"Owner", who, term::yellow()});
+        klog::info("status", "another Kairos owns the GPU", {{"owner", who}});
+    } else if (const auto old = state.read()) {
+        box.separator();
+        box.span({"Stale lock",
+                  "process " + std::to_string(old->pid) + " left " + std::to_string(old->mhz) +
+                      " MHz locked",
+                  term::yellow()});
+        box.span({"", "Run \"kairos reset\" to reset the clock.", term::dim()});
+        klog::warn("status", "a stopped Kairos left the clock locked",
+                   {{"pid", old->pid}, {"mhz", old->mhz}});
+    }
+
+    std::cout << "\n";
+    box.print();
+    return kOk;
+}
+}  // namespace kairos::tools

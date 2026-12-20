@@ -14,6 +14,8 @@ namespace kairos {
 //            waits for memory (like LLM decode).
 enum class LoadKind { Compute, Memory };
 
+inline const char* load_name(LoadKind k) { return k == LoadKind::Compute ? "compute" : "memory"; }
+
 // A steady GPU load that runs on a background thread from the constructor
 // until stop() or the destructor. Each kernel launch is short, so stop() takes
 // effect quickly.
