@@ -1,8 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
-project(kairos VERSION 0.1.0 LANGUAGES CXX)
+project(kairos VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# All libraries can go into a shared library (the C API below).
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(KAIROS_WITH_NVML "Build the NVIDIA backend and the kairos program (needs the CUDA Toolkit)" ON)
 option(KAIROS_BUILD_TESTS "Build the unit tests (no GPU needed)" ON)
@@ -59,6 +62,23 @@ if(KAIROS_WITH_NVML)
     add_library(kairos_gpu_nvml src/device/nvml_gpu.cpp)
     target_include_directories(kairos_gpu_nvml PUBLIC include)
     target_link_libraries(kairos_gpu_nvml PUBLIC CUDA::nvml kairos_core)
+
+    # The C API for inference engines (include/kairos/kairos.h). A shared
+    # library, so an engine links only one file: kairos_api.dll / libkairos_api.so.
+    add_library(kairos_api SHARED src/api/kairos.cpp)
+    target_include_directories(kairos_api PUBLIC include)
+    target_link_libraries(kairos_api PRIVATE kairos_core kairos_gpu_nvml)
+    target_compile_definitions(kairos_api
+        PRIVATE KAIROS_BUILD_SHARED KAIROS_VERSION="${PROJECT_VERSION}"
+        INTERFACE KAIROS_USE_SHARED)
+    set_target_properties(kairos_api PROPERTIES
+        C_VISIBILITY_PRESET hidden
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+
+    # Example: the C API from plain C. It links only kairos_api.
+    add_executable(kairos_api_demo examples/api_demo.c)
+    target_link_libraries(kairos_api_demo PRIVATE kairos_api)
 
     add_executable(kairos
         src/tools/main.cpp

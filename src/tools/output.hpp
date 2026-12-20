@@ -112,11 +112,15 @@ public:
                   << "\n";
         rule('=');
 
-        for (const auto& l : lines_) {
+        for (std::size_t i = 0; i < lines_.size(); ++i) {
+            const auto& l = lines_[i];
             if (l.kind == Kind::Sep) {
-                // Line up the column break with the "|" in the rows. A box with
-                // no two-column rows has no column break.
-                if (ca == 0)
+                // Line up the column break with the "|" in the rows, but only
+                // between two two-column rows. Next to a one-column row, or in a
+                // box with no two-column rows, the line has no column break.
+                const bool pair_above = i > 0 && lines_[i - 1].kind == Kind::Pair;
+                const bool pair_below = i + 1 < lines_.size() && lines_[i + 1].kind == Kind::Pair;
+                if (ca == 0 || !(pair_above && pair_below))
                     std::cout << "  " << d << '|' << std::string(inner + 2, '-') << '|' << r << "\n";
                 else
                     std::cout << "  " << d << '|' << std::string(ca + 2, '-') << '+'

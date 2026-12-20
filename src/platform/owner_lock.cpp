@@ -25,6 +25,13 @@ OwnerLock::OwnerLock(const std::string& bus_id) {
 #ifdef _WIN32
     name_ = "Global\\kairos-gpu-" + safe_name(bus_id);
     HANDLE h = CreateMutexA(nullptr, FALSE, name_.c_str());
+    if(h == nullptr && GetLastError() == ERROR_ACCESS_DENIED) {
+        // The mutex exists, but a process with more rights (an administrator)
+        // created it, so this process cannot open it. A named mutex exists
+        // only while a process holds it: another Kairos owns this GPU.
+        log::debug("owner", "busy, held by a process with more rights", {{"lock", name_}});
+        return;
+    }
     if(h == nullptr) {
         throw Error(Code::OwnerLock, "cannot create the owner lock " + name_,
                     "CreateMutexA failed, Windows error " + std::to_string(GetLastError()));
