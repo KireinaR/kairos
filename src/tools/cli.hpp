@@ -5,6 +5,8 @@
 #include "kairos/profiler/load.hpp"
 
 #include <ostream>
+#include <string>
+#include <vector>
 
 namespace kairos::tools {
 
@@ -17,7 +19,7 @@ constexpr int kUsage = 64;  // BSD EX_USAGE: the command line is wrong
 // ---------------------------------------------------------------------------
 // Command line
 
-enum class Command { Status, Lock, Reset, BenchSensor, BenchEnergy, BenchSweep, Help, Version };
+enum class Command { Status, Lock, Reset, BenchSensor, BenchEnergy, BenchSweep, BenchRun, Help, Version };
 
 struct Args {
     Command cmd = Command::Status;
@@ -26,6 +28,7 @@ struct Args {
     bool verbose = false;
     kairos::LoadKind load = kairos::LoadKind::Compute;
     bool both_loads = false;  // bench sweep: compute and memory
+    std::vector<std::string> command;  // bench run: the program and its arguments, after "--"
 };
 
 // The exit code for an error: 64 for the command line, 2 for "busy", else 1.

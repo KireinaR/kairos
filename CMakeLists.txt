@@ -18,6 +18,7 @@ add_library(kairos_core
     src/dvfs/calibration.cpp
     src/dvfs/clock_controller.cpp
     src/platform/owner_lock.cpp
+    src/platform/process.cpp
     src/platform/shutdown.cpp
     src/platform/state_file.cpp
     src/profiler/energy_meter.cpp
@@ -104,7 +105,7 @@ if(KAIROS_BUILD_TESTS)
     FetchContent_MakeAvailable(doctest)
 
     enable_testing()
-    add_executable(kairos_tests tests/test_clock_controller.cpp tests/test_state_file.cpp tests/test_sensor.cpp tests/test_errors.cpp tests/test_energy_meter.cpp tests/test_cli.cpp tests/test_sweep.cpp tests/test_calibration.cpp)
+    add_executable(kairos_tests tests/test_clock_controller.cpp tests/test_state_file.cpp tests/test_sensor.cpp tests/test_errors.cpp tests/test_energy_meter.cpp tests/test_cli.cpp tests/test_sweep.cpp tests/test_calibration.cpp tests/test_process.cpp)
     target_include_directories(kairos_tests PRIVATE tests)
     target_compile_definitions(kairos_tests PRIVATE KAIROS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_link_libraries(kairos_tests PRIVATE kairos_cli kairos_core doctest::doctest)

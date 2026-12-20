@@ -86,3 +86,13 @@ TEST_CASE("cli: exit codes follow the error code") {
     CHECK(exit_code_for(Code::Busy) == kBusy);
     CHECK(exit_code_for(Code::LockFailed) == kError);
 }
+
+TEST_CASE("cli: bench run takes the program after --, unchanged") {
+    const auto a = parse({"bench", "run", "--", "llama-bench.exe", "-m", "m.gguf", "-v", "--", "x"});
+    CHECK(a.cmd == Command::BenchRun);
+    CHECK(a.command == std::vector<std::string>{"llama-bench.exe", "-m", "m.gguf", "-v", "--", "x"});
+    CHECK_FALSE(a.verbose);  // -v after -- belongs to the program
+    CHECK(parse({"-v", "bench", "run", "--", "p"}).verbose);
+    CHECK(error_code({"bench", "run"}) == 102);        // no program
+    CHECK(error_code({"bench", "run", "x", "--", "p"}) == 102);
+}

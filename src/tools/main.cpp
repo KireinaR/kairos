@@ -68,6 +68,7 @@ int main(int argc, char** argv) {
                 case Command::BenchSensor: exit_code = cmd_bench_sensor(gpu, args); break;
                 case Command::BenchEnergy: exit_code = cmd_bench_energy(gpu, args); break;
                 case Command::BenchSweep:  exit_code = cmd_bench_sweep(gpu, owner, args); break;
+                case Command::BenchRun:    exit_code = cmd_bench_run(gpu, args); break;
                 default: break;
             }
         } catch (const Error& e) {

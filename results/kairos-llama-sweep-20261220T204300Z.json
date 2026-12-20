@@ -1,0 +1,149 @@
+{
+  "kind": "llama-bench clock sweep",
+  "time": "2026-12-20T20:43:00Z",
+  "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "driver": "621.47",
+  "llama_cpp": "b13551 (9a618ae3f)",
+  "model": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+  "command": "llama-bench -m <model> -ngl 99 -p 0 -n 256 -r 3",
+  "method": "kairos lock <mhz> 50 + kairos bench run; 3 passes, order low-high, high-low, low-high; default = no lock",
+  "energy_source": "energy counter, not aligned; energy is the full llama-bench process (model load included)",
+  "conditions": "plugged in, cooler pad, all other programs closed",
+  "points": [
+    {
+      "clock_mhz": "default",
+      "tg256_tps": [
+        147.03,
+        147.5,
+        148.47
+      ],
+      "energy_j": [
+        435.4,
+        431.1,
+        430.6
+      ],
+      "time_s": [
+        7.2,
+        6.99,
+        6.93
+      ],
+      "mean_sm_mhz": [
+        1694,
+        1665,
+        1853
+      ],
+      "mean_tps": 147.67,
+      "mean_energy_j": 432.4,
+      "speed_pct": 0.0,
+      "energy_pct": 0.0
+    },
+    {
+      "clock_mhz": 1125,
+      "tg256_tps": [
+        120.63,
+        121.48,
+        120.91
+      ],
+      "energy_j": [
+        279.2,
+        272.9,
+        289.5
+      ],
+      "time_s": [
+        8.2,
+        8.11,
+        8.16
+      ],
+      "mean_sm_mhz": [
+        1125,
+        1125,
+        1125
+      ],
+      "mean_tps": 121.01,
+      "mean_energy_j": 280.5,
+      "speed_pct": -18.1,
+      "energy_pct": -35.1
+    },
+    {
+      "clock_mhz": 1372,
+      "tg256_tps": [
+        132.87,
+        134.13,
+        134.95
+      ],
+      "energy_j": [
+        309.0,
+        295.7,
+        294.2
+      ],
+      "time_s": [
+        8.23,
+        7.51,
+        7.46
+      ],
+      "mean_sm_mhz": [
+        1372,
+        1372,
+        1372
+      ],
+      "mean_tps": 133.98,
+      "mean_energy_j": 299.6,
+      "speed_pct": -9.3,
+      "energy_pct": -30.7
+    },
+    {
+      "clock_mhz": 1500,
+      "tg256_tps": [
+        139.56,
+        140.54,
+        140.46
+      ],
+      "energy_j": [
+        321.9,
+        316.1,
+        321.0
+      ],
+      "time_s": [
+        7.3,
+        7.25,
+        7.24
+      ],
+      "mean_sm_mhz": [
+        1500,
+        1500,
+        1500
+      ],
+      "mean_tps": 140.19,
+      "mean_energy_j": 319.7,
+      "speed_pct": -5.1,
+      "energy_pct": -26.1
+    },
+    {
+      "clock_mhz": 1650,
+      "tg256_tps": [
+        143.48,
+        146.14,
+        143.34
+      ],
+      "energy_j": [
+        354.9,
+        351.8,
+        364.3
+      ],
+      "time_s": [
+        7.14,
+        7.04,
+        7.2
+      ],
+      "mean_sm_mhz": [
+        1650,
+        1650,
+        1650
+      ],
+      "mean_tps": 144.32,
+      "mean_energy_j": 357.0,
+      "speed_pct": -2.3,
+      "energy_pct": -17.4
+    }
+  ]
+}

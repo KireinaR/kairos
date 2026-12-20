@@ -169,6 +169,7 @@ The tests use a simulated GPU. They do not need a GPU or the CUDA Toolkit.
 | `kairos bench sensor [secs]`   | Measure how often each power source of the GPU gives a new value. |
 | `kairos bench energy [secs] [compute\|memory]` | Measure the energy of a GPU load with every energy source. |
 | `kairos bench sweep [compute\|memory\|both] [secs]` | Measure the energy and time per launch at a range of locked clocks. Saves a JSON file, and saves the decode clock for this GPU. Needs administrator rights. |
+| `kairos bench run -- <program> [arguments]` | Measure the GPU energy and time of another program, from its start to its end. |
 | `kairos help`                  | Show the commands. |
 | `kairos version`               | Show the version. |
 
@@ -240,6 +241,7 @@ error[KRS-204]: cannot lock the SM clock to 900 MHz
 | KRS-403 | This energy source is not available on this GPU |
 | KRS-404 | The energy counter went backwards (the driver restarted) |
 | KRS-405 | Warning: the GPU temperature did not become stable during the warm-up |
+| KRS-406 | Cannot start the program to measure (`kairos bench run`) |
 | **Clock controller** | |
 | KRS-501 | Warning: the clock controller could not lock the decode clock |
 | KRS-502 | Warning: the clock controller could not reset the clock |

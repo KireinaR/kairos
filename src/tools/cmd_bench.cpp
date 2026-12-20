@@ -1,12 +1,15 @@
 #include "commands.hpp"
 #include "output.hpp"
 
+#include "kairos/platform/process.hpp"
 #include "kairos/platform/shutdown.hpp"
 #include "kairos/profiler/energy_meter.hpp"
 #include "kairos/profiler/load.hpp"
 #include "kairos/profiler/sensor.hpp"
 
 #include <chrono>
+#include <optional>
+#include <thread>
 #include <cstdint>
 #include <vector>
 
@@ -190,4 +193,52 @@ int cmd_bench_energy(kairos::NvmlGpu& gpu, const Args& a) {
     box.print();
     return kOk;
 }
+int cmd_bench_run(kairos::NvmlGpu& gpu, const Args& a) {
+    std::string cmdline;
+    for (const auto& w : a.command) cmdline += (cmdline.empty() ? "" : " ") + w;
+
+    row("GPU", gpu.name(), term::bold());
+    row("Program", cmdline, term::accent());
+    row("", "Measuring the GPU energy until the program stops.", term::dim());
+    std::cout << "\n" << std::flush;  // the program's own output comes next
+
+    // The best source (the counter on most GPUs). Not aligned (see sweep.hpp).
+    kairos::EnergyMeter meter(gpu);
+    klog::info("bench", "run started", {{"program", cmdline}, {"source", kairos::source_name(meter.source())}});
+
+    double clock_sum = 0;
+    int clock_n = 0, loops = 0;
+    std::optional<int> code;
+    meter.start();
+    {
+        kairos::ChildProcess child(a.command);
+        // Measure until the program stops. Ctrl+C goes to the program too, and
+        // Kairos keeps measuring until it has stopped.
+        while (!(code = child.poll())) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            meter.sample();
+            if (++loops % 10 == 0) {  // the real SM clock, about 10 times per second
+                clock_sum += gpu.sm_clock_mhz();
+                ++clock_n;
+            }
+        }
+    }
+    const auto r = meter.stop();
+    const double mean_clock = clock_n ? clock_sum / clock_n : 0.0;
+
+    klog::info("bench", "run result",
+               {{"program", cmdline}, {"exit_code", *code}, {"joules", r.joules}, {"seconds", r.seconds},
+                {"watts", r.watts}, {"mean_sm_mhz", mean_clock}, {"source", kairos::source_name(r.source)}});
+
+    Box box;
+    box.title("bench run", "GPU 0");
+    box.pair({"Exit code", std::to_string(*code), *code == 0 ? "" : term::yellow()},
+             {"Time", fixed(r.seconds, 2) + " s"});
+    box.pair({"Energy", fixed(r.joules, 1) + " J", term::bold()}, {"Power", fixed(r.watts, 1) + " W"});
+    box.pair({"Source", kairos::source_name(r.source)}, {"SM clock", fixed(mean_clock, 0) + " MHz mean"});
+    std::cout << "\n";
+    box.print();
+    return *code;  // the exit code of the program, so scripts can check it
+}
+
 }  // namespace kairos::tools

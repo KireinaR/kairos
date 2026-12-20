@@ -27,6 +27,9 @@ int cmd_bench_sensor(kairos::NvmlGpu& gpu, const Args& a);
 // The energy of a GPU load, from every energy source.
 int cmd_bench_energy(kairos::NvmlGpu& gpu, const Args& a);
 
+// The GPU energy and time of another program, from its start to its end.
+int cmd_bench_run(kairos::NvmlGpu& gpu, const Args& a);
+
 // Energy and time per launch at a range of locked clocks.
 int cmd_bench_sweep(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner, const Args& a);
 

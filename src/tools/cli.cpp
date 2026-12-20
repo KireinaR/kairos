@@ -41,6 +41,10 @@ Args parse_args(int argc, char** argv) {
     std::vector<std::string> words;
     for (int i = 1; i < argc; ++i) {
         const std::string w = argv[i];
+        if (w == "--") {  // the rest is a program and its arguments, unchanged
+            for (int j = i + 1; j < argc; ++j) a.command.emplace_back(argv[j]);
+            break;
+        }
         if (w == "-v" || w == "--verbose") a.verbose = true;
         else words.push_back(w);
     }
@@ -96,10 +100,16 @@ Args parse_args(int argc, char** argv) {
                 else if (words[i] == "both") a.both_loads = true;
                 else a.secs = parse_int(words[i], "seconds");
             }
+        } else if (test == "run") {
+            if (extra != 1) throw Error(Code::ArgumentCount, "bench run takes no values before --");
+            if (a.command.empty())
+                throw Error(Code::ArgumentCount, "bench run needs a program after --", "",
+                            "kairos bench run -- <program> [arguments]");
+            a.cmd = Command::BenchRun;
         } else {
             throw Error(Code::UnknownCommand,
                         test.empty() ? "bench needs a test name" : "unknown bench test \"" + test + "\"",
-                        "", "kairos bench sensor, energy or sweep");
+                        "", "kairos bench sensor, energy, sweep or run");
         }
         if (a.secs <= 0)
             throw Error(Code::OutOfRange, "seconds must be more than 0",
@@ -127,6 +137,8 @@ void print_usage(std::ostream& out) {
         << "    kairos bench sweep [compute|memory|both] [secs]\n"
         << "                                 energy and time per launch at a range of\n"
         << "                                 locked clocks; saves a JSON file (default 3 s)\n"
+        << "    kairos bench run -- <program> [arguments]\n"
+        << "                                 GPU energy and time of a program, start to end\n"
         << "    kairos help                  show this text\n"
         << "    kairos version               show the version\n"
         << "\n"
@@ -145,6 +157,7 @@ const char* command_name(Command c) {
         case Command::BenchSensor: return "bench sensor";
         case Command::BenchEnergy: return "bench energy";
         case Command::BenchSweep:  return "bench sweep";
+        case Command::BenchRun:    return "bench run";
         case Command::Help:    return "help";
         case Command::Version: return "version";
     }

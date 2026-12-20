@@ -31,6 +31,7 @@ const std::vector<CodeInfo>& code_table() {
         {Code::NoEnergySource, false, "This energy source is not available on this GPU"},
         {Code::EnergyBackwards, false, "The energy counter went backwards (the driver restarted)"},
         {Code::WarmupUnstable, true, "The GPU temperature did not become stable during the warm-up"},
+        {Code::ProcessStart, false, "Cannot start the program to measure (kairos bench run)"},
 
         {Code::DecodeLockFailed, true, "The clock controller could not lock the decode clock"},
         {Code::ControlResetFailed, true, "The clock controller could not reset the clock"},
