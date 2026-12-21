@@ -61,18 +61,39 @@ jobs:
         if: steps.version.outputs.new == 'true'
         run: pip install ninja
 
+      # Compiles one small CUDA file first: if nvcc cannot work with this
+      # MSVC, its own error message shows here (CMake only says "NOTFOUND").
+      - name: Check nvcc
+        if: steps.version.outputs.new == 'true'
+        shell: pwsh
+        env:
+          CUDAFLAGS: -allow-unsupported-compiler
+        run: |
+          $nvcc = Join-Path $env:CUDA_PATH 'bin\nvcc.exe'
+          & $nvcc --version
+          'extern "C" __global__ void k(float* x) { x[threadIdx.x] *= 2.0f; }' | Set-Content check.cu
+          & $nvcc -allow-unsupported-compiler -c check.cu -o check.obj
+          if ($LASTEXITCODE -ne 0) { throw "nvcc cannot compile with this MSVC" }
+          Remove-Item check.cu, check.obj
+
       - name: Configure
         if: steps.version.outputs.new == 'true'
-        # CUDA code for Turing to Blackwell, and PTX for newer GPUs.
-        # -allow-unsupported-compiler: the runner can have a newer MSVC than
-        # this CUDA version lists. The code uses only simple CUDA.
-        run: >
-          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_CUDA_ARCHITECTURES="75-real;80-real;86-real;89-real;90-real;120"
-          -DCMAKE_CUDA_FLAGS="-allow-unsupported-compiler"
+        # CUDACXX: the CUDA compiler, so CMake does not have to search for it.
+        # CUDAFLAGS: the runner can have a newer MSVC than this CUDA version
+        # lists. CMake also uses it in its own compiler check, where
+        # -DCMAKE_CUDA_FLAGS has no effect. The code uses only simple CUDA.
+        shell: pwsh
+        env:
+          CUDAFLAGS: -allow-unsupported-compiler
+        run: |
+          $env:CUDACXX = Join-Path $env:CUDA_PATH 'bin\nvcc.exe'
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_CUDA_ARCHITECTURES="75-real;80-real;86-real;89-real;90-real;120"
 
       - name: Build
         if: steps.version.outputs.new == 'true'
+        env:
+          CUDAFLAGS: -allow-unsupported-compiler
         run: cmake --build build-release --config Release
 
       - name: Test
