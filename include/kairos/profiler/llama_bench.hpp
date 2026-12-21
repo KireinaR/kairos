@@ -14,6 +14,7 @@ struct BenchTest {
     double avg_ts = 0;               // tokens/s, the mean of the repeats
     double stddev_ts = 0;
     std::vector<double> samples_ts;  // tokens/s of each repeat
+    std::string model_type;          // as llama.cpp describes the model, e.g. "qwen2 1.5B Q4_K - Medium"
 };
 
 // All tests in the output. Throws kairos::Error (KRS-407) if the text has no
@@ -33,5 +34,9 @@ std::optional<int> gen_tokens(const std::vector<std::string>& args);
 // The decode speed: the mean avg_ts of the tests that only generate tokens
 // (n_gen > 0, n_prompt == 0). Empty if there is no such test.
 std::optional<double> decode_speed(const std::vector<BenchTest>& tests);
+
+// The model of the decode tests: the model_type of the first one. Empty if
+// there is no decode test or it has no model_type.
+std::string decode_model(const std::vector<BenchTest>& tests);
 
 }  // namespace kairos

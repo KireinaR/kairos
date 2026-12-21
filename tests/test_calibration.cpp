@@ -69,3 +69,26 @@ TEST_CASE("calibration: only for the same GPU and driver") {
 TEST_CASE("calibration: one file per GPU") {
     CHECK(calibration_path("d", "GPU-1") != calibration_path("d", "GPU-2"));
 }
+
+TEST_CASE("calibration: one file per GPU and model, with the model inside") {
+    CalDir dir;
+    const std::string uuid = "GPU-a000d5b2-2020-1665-f2cd-00c30b103d3d";
+    const std::string small = "qwen2 1.5B Q4_K - Medium", big = "qwen2 3B Q4_K - Medium";
+    CHECK(calibration_path(dir.path.string(), uuid, small) != calibration_path(dir.path.string(), uuid, big));
+    CHECK(calibration_path(dir.path.string(), uuid, small) != calibration_path(dir.path.string(), uuid));
+    const auto name = std::filesystem::path(calibration_path(dir.path.string(), uuid, small)).filename().string();
+    CHECK(name.find(' ') == std::string::npos);  // safe as a file name
+
+    Calibration a; a.gpu_uuid = uuid; a.driver = "621.47"; a.model = small; a.decode_mhz = 1575;
+    Calibration b = a; b.model = big; b.decode_mhz = 1402;
+    write_calibration(calibration_path(dir.path.string(), uuid, small), a);
+    write_calibration(calibration_path(dir.path.string(), uuid, big), b);
+    const auto ra = read_calibration(calibration_path(dir.path.string(), uuid, small));
+    const auto rb = read_calibration(calibration_path(dir.path.string(), uuid, big));
+    REQUIRE(ra);
+    REQUIRE(rb);
+    CHECK(ra->decode_mhz == 1575);
+    CHECK(ra->model == small);
+    CHECK(rb->decode_mhz == 1402);
+    CHECK(rb->model == big);
+}

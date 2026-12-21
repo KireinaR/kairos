@@ -1,7 +1,9 @@
 #pragma once
-// The decode clock that Kairos measured for one GPU and driver. "kairos bench
-// sweep" writes it; Kairos reads it to choose the decode clock. Without a
-// calibration, Kairos does not lower the clock: it does not guess a value.
+// The decode clock that Kairos measured for one GPU, driver and model.
+// "kairos calibrate" writes it; Kairos reads it to choose the decode clock.
+// Without a calibration, Kairos does not lower the clock: it does not guess a
+// value. Each model has its own: on the RTX 3050 Laptop, Qwen2.5 1.5B needs
+// 1575 MHz and Qwen2.5 3B 1402 MHz.
 #include <optional>
 #include <string>
 
@@ -13,6 +15,7 @@ struct Calibration {
     double energy_pct = 0.0;        // measured energy per launch vs the driver default
     double time_pct = 0.0;          // measured time per launch vs the driver default
     std::string gpu_uuid;
+    std::string model;   // as llama.cpp describes it, e.g. "qwen2 1.5B Q4_K - Medium"; empty: any model
     std::string driver;
     std::string time;    // when it was measured (UTC)
     std::string source;  // the sweep result file
@@ -22,8 +25,10 @@ struct Calibration {
 // (not /run: a calibration must stay after a reboot).
 std::string default_data_dir();
 
-// The calibration file for one GPU, in dir.
-std::string calibration_path(const std::string& dir, const std::string& gpu_uuid);
+// The calibration file for one GPU and model, in dir. An empty model gives the
+// file of Kairos 0.1, which is for any model.
+std::string calibration_path(const std::string& dir, const std::string& gpu_uuid,
+                             const std::string& model = "");
 
 // Writes the file (key=value lines). Throws kairos::Error (KRS-303) on failure.
 void write_calibration(const std::string& path, const Calibration& c);

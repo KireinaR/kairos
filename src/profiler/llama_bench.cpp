@@ -108,6 +108,26 @@ std::vector<double> to_numbers(std::string_view v) {
     return out;
 }
 
+// The text of a JSON string value ("..." with escapes). Empty if v is not a string.
+std::string to_text(std::string_view v) {
+    std::string out;
+    if (v.size() < 2 || v.front() != '"' || v.back() != '"') return out;
+    for (std::size_t i = 1; i + 1 < v.size(); ++i) {
+        char c = v[i];
+        if (c == '\\' && i + 2 < v.size()) {
+            const char e = v[++i];
+            switch (e) {
+                case 'n': c = '\n'; break;
+                case 't': c = '\t'; break;
+                case 'u': i += 4; continue;  // not in model names: skip it
+                default:  c = e;             // \" \\ \/
+            }
+        }
+        out += c;
+    }
+    return out;
+}
+
 }  // namespace
 
 std::vector<BenchTest> parse_llama_bench_json(const std::string& text) {
@@ -129,6 +149,7 @@ std::vector<BenchTest> parse_llama_bench_json(const std::string& text) {
         if (to_number(field(obj, "n_prompt"), d)) t.n_prompt = static_cast<int>(d);
         if (to_number(field(obj, "n_gen"), d)) t.n_gen = static_cast<int>(d);
         t.samples_ts = to_numbers(field(obj, "samples_ts"));
+        t.model_type = to_text(field(obj, "model_type"));
         tests.push_back(std::move(t));
     }
     return tests;
@@ -178,6 +199,12 @@ std::optional<double> decode_speed(const std::vector<BenchTest>& tests) {
         }
     if (n == 0) return std::nullopt;
     return sum / n;
+}
+
+std::string decode_model(const std::vector<BenchTest>& tests) {
+    for (const auto& t : tests)
+        if (t.n_gen > 0 && t.n_prompt == 0) return t.model_type;
+    return "";
 }
 
 }  // namespace kairos

@@ -23,8 +23,11 @@ std::string default_data_dir() {
 #endif
 }
 
-std::string calibration_path(const std::string& dir, const std::string& gpu_uuid) {
-    return (fs::path(dir) / ("calibration-" + safe_name(gpu_uuid) + ".txt")).string();
+std::string calibration_path(const std::string& dir, const std::string& gpu_uuid,
+                             const std::string& model) {
+    std::string name = "calibration-" + safe_name(gpu_uuid);
+    if (!model.empty()) name += "-" + safe_name(model);
+    return (fs::path(dir) / (name + ".txt")).string();
 }
 
 namespace {
@@ -42,8 +45,9 @@ void write_calibration(const std::string& path, const Calibration& c) {
     std::ofstream out(path, std::ios::trunc);
     if (!out) throw Error(Code::StateWrite, "cannot write the calibration file " + path,
                           "the file cannot be opened", "run as administrator");
-    out << "# Kairos calibration, written by \"kairos bench sweep\". Run the sweep again to change it.\n"
+    out << "# Kairos calibration, written by \"kairos calibrate\". Calibrate again to change it.\n"
         << "gpu_uuid=" << c.gpu_uuid << "\n"
+        << "model=" << c.model << "\n"
         << "driver=" << c.driver << "\n"
         << "decode_mhz=" << c.decode_mhz << "\n"
         << "max_slowdown_pct=" << num(c.max_slowdown_pct) << "\n"
@@ -52,7 +56,7 @@ void write_calibration(const std::string& path, const Calibration& c) {
         << "time=" << c.time << "\n"
         << "source=" << c.source << "\n";
     if (!out) throw Error(Code::StateWrite, "cannot write the calibration file " + path, "the write failed");
-    log::info("calibration", "saved", {{"path", path}, {"decode_mhz", c.decode_mhz}});
+    log::info("calibration", "saved", {{"path", path}, {"model", c.model}, {"decode_mhz", c.decode_mhz}});
 }
 
 std::optional<Calibration> read_calibration(const std::string& path) {
@@ -68,6 +72,7 @@ std::optional<Calibration> read_calibration(const std::string& path) {
     Calibration c;
     c.gpu_uuid = kv["gpu_uuid"];
     c.driver = kv["driver"];
+    c.model = kv["model"];  // not in files of Kairos 0.1: empty, any model
     c.time = kv["time"];
     c.source = kv["source"];
     c.decode_mhz = std::atoi(kv["decode_mhz"].c_str());

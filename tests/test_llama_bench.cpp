@@ -128,6 +128,8 @@ TEST_CASE("llama-bench: the real b13551 output is read") {
     CHECK(t[0].avg_ts == doctest::Approx(141.308444));
     CHECK(t[0].stddev_ts == doctest::Approx(7.697447));
     CHECK(t[0].samples_ts == std::vector<double>{135.866, 146.751});
+    CHECK(t[0].model_type == "qwen2 1.5B Q4_K - Medium");
+    CHECK(kairos::decode_model(t) == "qwen2 1.5B Q4_K - Medium");
 }
 
 TEST_CASE("llama-bench: -o json is added only when missing") {
@@ -150,4 +152,20 @@ TEST_CASE("llama-bench: the decode speed uses only generation tests") {
     REQUIRE(kairos::decode_speed(t));
     CHECK(*kairos::decode_speed(t) == doctest::Approx(145));
     CHECK_FALSE(kairos::decode_speed({t[0]}));
+}
+
+TEST_CASE("llama-bench: the model comes from the decode tests, with JSON escapes read") {
+    const auto t = parse_llama_bench_json(R"([
+      {"model_type": "prefill \"model\"", "n_prompt": 512, "n_gen": 0, "avg_ts": 4800},
+      {"model_type": "qwen2 3B Q4_K - Medium", "n_prompt": 0, "n_gen": 256, "avg_ts": 81.3}
+    ])");
+    REQUIRE(t.size() == 2);
+    CHECK(t[0].model_type == "prefill \"model\"");
+    CHECK(kairos::decode_model(t) == "qwen2 3B Q4_K - Medium");
+}
+
+TEST_CASE("llama-bench: no model without a decode test or a model_type") {
+    CHECK(kairos::decode_model({}).empty());
+    const auto t = parse_llama_bench_json(R"([{"n_prompt": 0, "n_gen": 32, "avg_ts": 140}])");
+    CHECK(kairos::decode_model(t).empty());
 }
