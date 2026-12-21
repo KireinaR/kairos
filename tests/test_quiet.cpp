@@ -49,8 +49,19 @@ TEST_CASE("quiet: a program in both lists is kept once, compute programs first")
     REQUIRE(r.others.size() == 5);
     CHECK(r.others[0].name == "llama-bench.exe");
     CHECK_FALSE(r.others[0].graphics);
-    CHECK(kairos::describe_others(r) == "llama-bench.exe, explorer.exe, chrome.exe and 2 more");
-    CHECK(kairos::describe_others(r, 5) == "llama-bench.exe, explorer.exe, chrome.exe, a.exe and b.exe");
+    CHECK(kairos::describe_others(r) == "llama-bench.exe");  // only CUDA programs are named
+}
+
+TEST_CASE("quiet: without a CUDA program the work is described as graphics") {
+    FakeGpu gpu;
+    gpu.scripted_processes = std::vector<GpuProcess>{{1, "dwm.exe", true}, {2, "chrome.exe", true}};
+    CHECK(kairos::describe_others(kairos::check_quiet(gpu, {}, kNoWait)) ==
+          "no CUDA program: graphics work (a window, a video or a game)");
+    gpu.scripted_processes = std::vector<GpuProcess>{{1, "a.exe", false}, {2, "b.exe", false},
+                                                     {3, "c.exe", false}, {4, "d.exe", false}};
+    CHECK(kairos::describe_others(kairos::check_quiet(gpu, {}, kNoWait)) == "a.exe, b.exe, c.exe and 1 more");
+    gpu.scripted_processes = std::vector<GpuProcess>{{1, "a.exe", false}, {2, "b.exe", false}};
+    CHECK(kairos::describe_others(kairos::check_quiet(gpu, {}, kNoWait)) == "a.exe and b.exe");
 }
 
 TEST_CASE("quiet: a busy GPU is not quiet, even when no program is listed") {

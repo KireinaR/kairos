@@ -9,16 +9,18 @@
 ![NVIDIA NVML](https://img.shields.io/badge/NVIDIA-NVML-76B900?logo=nvidia&logoColor=white)
 ![CMake](https://img.shields.io/badge/CMake-3.24%2B-064F8C?logo=cmake&logoColor=white)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-555555)
+![llama.cpp](https://img.shields.io/badge/llama.cpp-b13551-555555)
+[![License: MIT](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 ![Status](https://img.shields.io/badge/status-early%20development-B8A6FF)
 
-[Overview](#overview) · [Features](#current-features) · [Build](#build) · [Use](#use) · [Errors](#errors) · [Safety](#safety) · [Limits](#supported-configurations-and-limits)
+[Overview](#overview) · [Results](#results) · [llama.cpp](#use-with-llamacpp) · [Features](#current-features) · [Build](#build) · [Use](#use) · [Errors](#errors) · [Prior work](#prior-work) · [Limits](#supported-configurations-and-limits)
 
 </div>
 
 > [!NOTE]
-> **Early development.** Kairos reads the GPU state, and locks and resets the
-> SM clock safely. Kairos is not connected to an inference engine yet, and it
-> does not measure energy yet.
+> **Early development.** Kairos works with llama.cpp through a patch, and it
+> measures its own results. It is tested on one GPU and one model only (see
+> [Limits](#supported-configurations-and-limits)).
 
 ```
   +---------------------------------------------------------------------------+
@@ -27,7 +29,11 @@
   | Name      NVIDIA GeForce RTX 3050 Laptop GPU | Bus ID    00000000:01:00.0 |
   |----------------------------------------------+----------------------------|
   | SM clock  210 MHz                            | Lockable  405 - 2100 MHz   |
-  | Power     4.9 W                              | Steps     114 clocks       |
+  | Power     4.9 W                              | Steps     227 clocks       |
+  |---------------------------------------------------------------------------|
+  | Decode    1575 MHz (-16.4 % energy, +3.6 % time, measured 2026-12-21)     |
+  |---------------------------------------------------------------------------|
+  | Busy      1 %, quiet                                                      |
   +---------------------------------------------------------------------------+
 ```
 
@@ -40,9 +46,9 @@ LLM inference has two phases with different hardware limits:
 | Prefill | The model reads the prompt.                  | Compute        |
 | Decode  | The model writes the reply, one token at a time. | Memory bandwidth |
 
-During decode, the GPU waits for memory most of the time. A high SM clock does
-not make decode much faster, but it uses more power. Decode is usually most of
-the inference time.
+During decode, the GPU waits for memory much of the time. A lower SM clock
+uses much less power, and makes decode only a little slower, if the clock is
+not too low. Decode is usually most of the inference time.
 
 The Kairos clock controller sets the SM clock for each phase:
 
@@ -53,8 +59,74 @@ The Kairos clock controller sets the SM clock for each phase:
 | Idle    | Driver default         |
 
 The objective is less energy for each token, with a small effect on speed.
-This is not measured. Energy is power multiplied by time: if decode becomes
-too slow, the total energy can increase.
+Energy is power multiplied by time: if decode becomes too slow, the total
+energy can increase. So Kairos does not guess the decode clock. `kairos
+calibrate` measures real llama.cpp runs and selects the clock (see
+[Decode clock](#decode-clock-calibration)).
+
+## Results
+
+NVIDIA GeForce RTX 3050 Laptop GPU (4 GB, driver 621.47), Windows 11,
+llama.cpp b13551, Qwen2.5 1.5B Instruct Q4_K_M. Decode clock 1575 MHz, which
+`kairos calibrate` selected (limit: 5 % slower decode).
+
+**Long test**: `llama-bench -p 0 -n 512 -d 0,2048 -r 10`, 2 rounds without and
+with Kairos, about 75 s per run:
+
+| | Without Kairos | With Kairos | Change |
+|---|---|---|---|
+| Decode, empty context | 145.4 t/s | 140.6 t/s | -3.3% |
+| Decode, 2048 tokens in context | 137.5 t/s | 133.5 t/s | -2.9% |
+| GPU energy per run | 5487 J | 4666 J | **-15.0%** |
+
+**Prefill and decode**: `llama-bench -p 512 -n 256 -r 3`, 3 pairs:
+
+| | Without Kairos | With Kairos | Change |
+|---|---|---|---|
+| Prefill (pp512) | 5369 t/s | 5361 t/s | -0.1% |
+| Decode (tg256) | 145.5 t/s | 141.2 t/s | -2.9% |
+| GPU energy per run | 449.4 J | 380.6 J | **-15.3%** |
+
+How these numbers were measured:
+
+- `kairos bench run` reads the GPU energy counter (NVML) from the start to the
+  end of the llama-bench process. The energy includes the model load.
+- No other program used the GPU. The laptop was plugged in, on a cooler pad.
+- The speed is from the llama-bench JSON output.
+
+What the results show:
+
+- On this GPU, decode is sensitive to the SM clock: 1050 MHz makes decode
+  22 % slower. A synthetic memory kernel was only 2 % slower at a similar
+  clock, so Kairos calibrates with the real model.
+- The saving and the slowdown do not change with temperature or with a
+  2048-token context.
+
+Each result has a data file and a report in [`results/`](results/). Reports
+marked **not valid** explain the error in the measurement.
+
+## Use with llama.cpp
+
+1. Build Kairos (see [Build](#build)).
+2. Apply the patch to llama.cpp b13551 and build llama.cpp with Kairos. See
+   [`integrations/llama.cpp/README.md`](integrations/llama.cpp/README.md).
+3. Calibrate once, as administrator, with no other program on the GPU:
+
+   ```powershell
+   kairos calibrate -- llama-bench -m model.gguf -ngl 99 -p 0 -n 256 -r 3
+   ```
+
+4. Run llama.cpp as administrator, with `KAIROS=1`:
+
+   ```powershell
+   $env:KAIROS = "1"
+   llama-server -m model.gguf -ngl 99
+   ```
+
+Prefill runs at the driver default clock. Decode runs at the calibrated clock.
+When llama.cpp stops, Kairos resets the clock. `kairos status` in a different
+window shows the locked clock and the owner process. Calibrate again after a
+driver update.
 
 ## Current features
 
@@ -71,9 +143,28 @@ too slow, the total energy can increase.
 
 - Finds the phase from the batch size, locks the decode clock and limits how
   often it switches.
-- Uses a decode clock that `kairos bench sweep` measured on this GPU and
+- Uses the decode clock that `kairos calibrate` measured on this GPU and
   driver. Without this calibration, Kairos does not lower the clock: it does
   not guess a value.
+
+**Calibration and measurement**
+
+- `kairos calibrate` runs llama-bench at the driver default and at a range of
+  locked clocks, 3 times each in alternating order, then tests more clocks
+  near the limit. It selects a clock only if the saving is larger than the
+  spread between runs.
+- Before each run, Kairos makes sure that no other work uses the GPU. It reads
+  the main counter and the video engines, so a video or a video call is found.
+- `kairos bench run` measures the GPU energy and time of any program.
+- `kairos bench sensor`, `energy` and `sweep` measure the power sensors and the
+  energy of synthetic loads at locked clocks.
+
+**Integration**
+
+- A C API (`include/kairos/kairos.h`, `kairos_api` shared library) for an
+  inference engine: open, one call per batch, close.
+- A patch for llama.cpp b13551 that calls the API for each batch. It is active
+  only with `KAIROS=1`.
 
 **Safety**
 
@@ -86,7 +177,8 @@ too slow, the total energy can increase.
 
 **Tools**
 
-- Commands: `status`, `lock`, `reset`, with clear errors and exit codes.
+- Commands: `status`, `lock`, `reset`, `calibrate` and `bench`, with clear
+  errors and exit codes.
 - A log file with UTC timestamps for every action. `-v` shows it on the
   console.
 - Unit tests that do not need a GPU. CI builds and runs them on Linux and
@@ -327,9 +419,34 @@ nvidia-smi -rgc
 `kairos reset` does not change the clock while another Kairos process controls
 the GPU.
 
+## Prior work
+
+Phase-aware and dynamic GPU clock control for LLM inference is not new:
+
+- GreenLLM controls the clocks of prefill and decode separately, for LLM
+  serving on data-center GPUs.
+  [arXiv:2508.16449](https://arxiv.org/abs/2508.16449)
+- AGFT changes the GPU clock at runtime with online learning.
+  [arXiv:2508.01744](https://arxiv.org/abs/2508.01744)
+- Maliakel et al. measure LLM inference energy at different GPU clocks. On
+  their server GPU, decode is almost not sensitive to the clock.
+  [arXiv:2501.08219](https://arxiv.org/abs/2501.08219)
+
+Kairos is for local inference on consumer GPUs. On the RTX 3050 Laptop GPU,
+decode with a small model is sensitive to the clock (see [Results](#results)),
+so a fixed low clock is not safe. Kairos measures the clock on the real model,
+on the user's own GPU, and works inside llama.cpp.
+
 ## Supported configurations and limits
 
-- Tested on one GPU: NVIDIA GeForce RTX 3050 Laptop GPU, on Windows 11.
+- Tested on one GPU (NVIDIA GeForce RTX 3050 Laptop GPU, Windows 11) and one
+  model (Qwen2.5 1.5B Instruct Q4_K_M). Other GPUs and models need their own
+  calibration, and the saving can be different.
+- Kairos needs administrator rights to lock the clock, also inside llama.cpp.
+- The llama.cpp patch is for b13551. Other versions can need changes.
+- Kairos uses one decode clock. It does not change the clock during decode
+  when the context becomes longer. In the tests, the slowdown stayed the same
+  with a 2048-token context.
 - On Linux, CI builds and tests the core. The NVIDIA backend is not tested on
   Linux.
 - Kairos controls one GPU. It does not support AMD or Intel GPUs.
@@ -347,12 +464,16 @@ the GPU.
 ```
 include/kairos/    Public headers, in the same folders as src/
 src/
+  api/             The C API for inference engines (kairos_api library)
   device/          GPU interface and the NVML backend
   dvfs/            Clock control: phase logic, supported clocks
-  profiler/        Measurement: GPU load kernels, power sensors, energy meter, sweep
+  profiler/        Measurement: load kernels, power sensors, energy meter, sweep,
+                   llama-bench results, GPU busy check
   platform/        Operating system: owner lock, state file, shutdown
   common/          Error codes, logging and console colours
   tools/           The kairos program: command line, output, one file per command
+examples/          A C program that uses the API
+integrations/      The llama.cpp patch and its instructions
 tests/             Unit tests and the simulated GPU
 results/           Measured results: a JSON data file and a report for each test
 ```

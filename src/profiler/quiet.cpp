@@ -69,15 +69,20 @@ bool is_quiet(const QuietReport& r) { return busy_level(r) == BusyLevel::Quiet; 
 
 std::string describe_others(const QuietReport& r, std::size_t max_names) {
     if (!r.listed) return "not listed by the driver";
-    if (r.others.empty()) return "no other program";
+    std::vector<const GpuProcess*> compute;
+    for (const auto& p : r.others)
+        if (!p.graphics) compute.push_back(&p);
+    if (compute.empty())
+        return r.others.empty() ? "no other program"
+                                : "no CUDA program: graphics work (a window, a video or a game)";
     std::string out;
-    const std::size_t shown = std::min(max_names, r.others.size());
+    const std::size_t shown = std::min(max_names, compute.size());
     for (std::size_t i = 0; i < shown; ++i) {
-        if (i > 0) out += (i + 1 == shown && shown == r.others.size()) ? " and " : ", ";
-        const auto& p = r.others[i];
+        if (i > 0) out += (i + 1 == shown && shown == compute.size()) ? " and " : ", ";
+        const auto& p = *compute[i];
         out += p.name.empty() ? "PID " + std::to_string(p.pid) : p.name;
     }
-    if (r.others.size() > shown) out += " and " + std::to_string(r.others.size() - shown) + " more";
+    if (compute.size() > shown) out += " and " + std::to_string(compute.size() - shown) + " more";
     return out;
 }
 

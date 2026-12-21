@@ -59,8 +59,10 @@ QuietReport wait_until_quiet(Gpu& gpu, const std::vector<long>& ignore,
 // True if the level is Quiet.
 bool is_quiet(const QuietReport& r);
 
-// The programs as a short text, for example "llama-bench.exe, chrome.exe and
-// 28 more". Compute programs come first: they are the most likely cause.
+// The programs as a short text, for example "llama-bench.exe and python.exe".
+// Only compute (CUDA) programs are named: on Windows almost every program with
+// a window is in the graphics list, so those names do not help. Without a
+// compute program the text says that the work is graphics.
 std::string describe_others(const QuietReport& r, std::size_t max_names = 3);
 
 }  // namespace kairos
