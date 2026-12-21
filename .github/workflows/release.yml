@@ -38,6 +38,9 @@ jobs:
             "new=true" >> $env:GITHUB_OUTPUT
             Write-Host "New release: v$v"
           }
+          # git ls-remote exits with 2 when the tag is not there. That is the
+          # normal case for a new release, not an error: end the step with 0.
+          exit 0
 
       - name: Install the CUDA Toolkit
         if: steps.version.outputs.new == 'true'
