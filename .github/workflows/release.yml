@@ -48,10 +48,28 @@ jobs:
         with:
           cuda: '13.2.0'
 
+      # The CUDA installer adds its Visual Studio files only to the versions it
+      # knows, not to Visual Studio 18 on this machine (the same problem as in
+      # the README). So build with Ninja in a Visual Studio developer shell.
+      - name: Visual Studio developer shell
+        if: steps.version.outputs.new == 'true'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Ninja
+        if: steps.version.outputs.new == 'true'
+        run: pip install ninja
+
       - name: Configure
         if: steps.version.outputs.new == 'true'
         # CUDA code for Turing to Blackwell, and PTX for newer GPUs.
-        run: cmake -S . -B build-release -DCMAKE_CUDA_ARCHITECTURES="75-real;80-real;86-real;89-real;90-real;120"
+        # -allow-unsupported-compiler: the runner can have a newer MSVC than
+        # this CUDA version lists. The code uses only simple CUDA.
+        run: >
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CUDA_ARCHITECTURES="75-real;80-real;86-real;89-real;90-real;120"
+          -DCMAKE_CUDA_FLAGS="-allow-unsupported-compiler"
 
       - name: Build
         if: steps.version.outputs.new == 'true'
