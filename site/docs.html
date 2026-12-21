@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<title>Kairos docs</title>
+<meta name="description" content="Install Kairos, calibrate a model, use it with llama.cpp, and every command, file and error code.">
+<script>try{var t=localStorage.getItem('kairos-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body>
+<header class="bar" id="bar">
+<div class="bar-in">
+  <nav class="nav nav-l" aria-label="Main">
+    <a href="docs.html" aria-current="page">Docs</a>
+    <a class="hide-s" href="index.html#results">Results</a>
+    <a class="hide-s" href="https://github.com/KireinaR/kairos">GitHub</a>
+  </nav>
+  <a class="logo" href="index.html" aria-label="Kairos home">
+    <svg viewBox="330 338 1114 187" aria-hidden="true">
+      <g class="mark" transform="translate(338 346) scale(1.3790)" fill="currentColor">
+        <path d="M14,0H39V31.67L0,62.87V14A14,14 0 0 1 14,0Z"/>
+        <polygon points="117,0 173,0 18,124 0,124 0,93.6"/>
+        <polygon points="88.51,93.21 115.51,71.61 181,124 127,124"/>
+      </g>
+      <defs><clipPath id="cap"><rect x="596" y="391" width="900" height="75"/></clipPath></defs>
+      <g clip-path="url(#cap)" fill="none" stroke="currentColor" stroke-width="13">
+        <g class="l" style="--i:0; --dx:-180px"><path d="M690.5 391V466 M692 439.2L763 382 M722 415L768 472"/></g>
+        <g class="l" style="--i:1; --dx:-335px"><path d="M831.7 476L876.5 403.5L921.3 476"/></g>
+        <g class="l" style="--i:2; --dx:-420px"><path d="M1002.5 391V466"/></g>
+        <g class="l" style="--i:3; --dx:-580px"><path d="M1094.5 466V397.5H1136A17 17 0 0 1 1136 431.5H1094.5 M1127 431.5L1166 474"/></g>
+        <g class="l" style="--i:4; --dx:-715px"><rect x="1224.5" y="397.5" width="71" height="62" rx="28"/></g>
+        <g class="l" style="--i:5; --dx:-850px"><path d="M1436 397.5H1394A15.5 15.5 0 0 0 1394 428.5H1414A15.5 15.5 0 0 1 1414 459.5H1372"/></g>
+      </g>
+    </svg>
+  </a>
+  <div class="nav nav-r">
+    <button class="theme" type="button" aria-label="Switch between light and dark mode" title="Light or dark">
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+    </button>
+    <a class="pill" href="https://github.com/KireinaR/kairos/releases/latest">Download</a>
+  </div>
+  <button class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="drawer">
+    <span></span><span></span><span></span>
+  </button>
+</div>
+</header>
+<div class="drawer" id="drawer" hidden>
+  <nav class="drawer-nav" aria-label="Menu">
+    <a href="docs.html" aria-current="page">Docs</a>
+    <a href="index.html#results">Results</a>
+    <a href="https://github.com/KireinaR/kairos">GitHub</a>
+  </nav>
+  <div class="drawer-toc"></div>
+  <div class="drawer-foot">
+    <a class="btn" href="https://github.com/KireinaR/kairos/releases/latest">Download for Windows</a>
+    <button class="btn ghost theme-row" type="button"><span class="when-light">Dark mode</span><span class="when-dark">Light mode</span></button>
+  </div>
+</div>
+
+
+<div class="docs">
+<nav class="toc" aria-label="On this page">
+<p>Getting started</p><ul><li><a href="#install">Install</a></li><li><a href="#quick-start">Quick start</a></li></ul>
+<p>Commands</p><ul><li><a href="#status">status</a></li><li><a href="#calibrate">calibrate</a></li><li><a href="#lock">lock and reset</a></li><li><a href="#bench">bench</a></li><li><a href="#global">Options and exit codes</a></li></ul>
+<p>Guides</p><ul><li><a href="#llama">Using llama.cpp</a></li><li><a href="#calibration">How calibration works</a></li><li><a href="#api">C API</a></li></ul>
+<p>Reference</p><ul><li><a href="#files">Files and logs</a></li><li><a href="#safety">Safety</a></li><li><a href="#errors">Error codes</a></li><li><a href="#limits">Limits</a></li></ul>
+</nav>
+
+<main class="doc">
+<h1>Documentation</h1>
+<p class="intro">Install Kairos, calibrate a model, and run llama.cpp with it. Every command, file and error code is below.</p>
+
+<h2 id="install">Install</h2>
+<h3>Windows</h3>
+<ol>
+<li>Download <code>kairos-0.2.0-windows-x64-setup.exe</code> from <a href="https://github.com/KireinaR/kairos/releases/latest">Releases</a>.</li>
+<li>Run it. Keep <strong>Add Kairos to the system PATH</strong> selected.</li>
+<li>Open a new terminal <strong>as administrator</strong> and run <code>kairos status</code>.</li>
+</ol>
+<p>Kairos goes to <code>C:\Program Files\Kairos</code>. To update, run the setup of the new version. To remove it, use <strong>Settings &rsaquo; Apps &rsaquo; Installed apps &rsaquo; Kairos</strong>; the uninstaller resets the clock first. A zip with <code>install.cmd</code> is also on the Releases page.</p>
+<h3>Linux</h3>
+<p>There is no Linux release yet. Build from source:</p>
+<pre><code>git clone https://github.com/KireinaR/kairos.git
+cd kairos
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+sudo ./build/kairos status</code></pre>
+<p class="callout">The NVIDIA backend is not tested on Linux yet. Please report problems in <a href="https://github.com/KireinaR/kairos/issues">Issues</a>.</p>
+<h3>Requirements</h3>
+<ul>
+<li>An NVIDIA GPU from Turing (RTX 20 series) or newer, and its driver. The driver provides NVML.</li>
+<li>Administrator rights (root on Linux) to lock the clock.</li>
+<li>To build from source: the CUDA Toolkit, CMake 3.24 or later, and a C++17 compiler.</li>
+</ul>
+
+<h2 id="quick-start">Quick start</h2>
+<p>In a terminal opened as administrator, with no video, game or video call using the GPU:</p>
+<pre><code><span class="c"># 1. Once per model: find its best decode clock (5 to 10 minutes)</span>
+kairos calibrate -- llama-bench -m model.gguf -ngl 99 -p 0 -n 256 -r 3
+
+<span class="c"># 2. Run llama.cpp (with the Kairos patch) as usual</span>
+$env:KAIROS = "1"
+llama-server -m model.gguf -ngl 99
+
+<span class="c"># 3. In another window: the locked clock and who owns it</span>
+kairos status</code></pre>
+
+<h2 id="status">kairos status</h2>
+<p class="usage">kairos [status]</p>
+<p>Shows the GPU, its current SM clock and power, the lockable range, the decode clock of each calibrated model, and how busy the GPU is. It only reads: it never changes the clock. If another Kairos process controls the GPU, it shows its PID and locked clock.</p>
+<div class="term " role="img" aria-label="kairos status">
+<div class="term-bar"><i></i><i></i><i></i><span>kairos status</span></div>
+<pre class="term-body"><span class="ln"><span class="t-prompt">PS&gt;</span> <span class="t-type">kairos status</span></span><span class="ln"> </span><span class="ln">  +-----------------------------------------------------------------------------+</span><span class="ln">  | KAIROS 0.2.0                                                          GPU 0 |</span><span class="ln">  +=============================================================================+</span><span class="ln">  | Name      <span class="t-bold">NVIDIA GeForce RTX 3050 Laptop GPU</span> | Bus ID    00000000:01:00.0   |</span><span class="ln">  |----------------------------------------------+------------------------------|</span><span class="ln">  | SM clock  210 MHz                            | Lockable  405 - 2100 MHz     |</span><span class="ln">  | Power     5.0 W                              | Steps     227 clocks         |</span><span class="ln">  |-----------------------------------------------------------------------------|</span><span class="ln">  | Decode    1575 MHz  qwen2 1.5B Q4_K - Medium  (-17.4 % energy, +5.0 % time) |</span><span class="ln">  |           1402 MHz  qwen2 3B Q4_K - Medium  (-23.4 % energy, +4.0 % time)   |</span><span class="ln">  |-----------------------------------------------------------------------------|</span><span class="ln">  | Busy      <span class="t-green">2 %, quiet</span>                                                        |</span><span class="ln">  +-----------------------------------------------------------------------------+</span></pre>
+</div>
+
+<h2 id="calibrate">kairos calibrate</h2>
+<p class="usage">kairos calibrate [--max-slowdown %] [--force] -- &lt;llama-bench command&gt;</p>
+<p>Finds the decode clock for one model on this GPU and saves it. Everything after <code>--</code> is the llama-bench command, unchanged. Kairos adds <code>-o json</code> if it is missing.</p>
+<div class="tw"><table>
+<tr><th>Option</th><th>Meaning</th></tr>
+<tr><td><code>--max-slowdown N</code></td><td>The most decode may slow down, in percent, 1 to 50. Default 5.</td></tr>
+<tr><td><code>--force</code></td><td>Calibrate even if other work keeps the GPU busy. The result can be wrong.</td></tr>
+</table></div>
+<p>Use <code>-p 0</code> (decode only) and <code>-n 256</code> or more: shorter runs are noisy. The results also go to <code>kairos-calibrate-&lt;time&gt;.json</code> in the current folder.</p>
+<div class="term" role="img" aria-label="Administrator: PowerShell">
+<div class="term-bar"><i></i><i></i><i></i><span>Administrator: PowerShell</span></div>
+<pre class="term-body"><span class="ln"><span class="t-prompt">PS&gt;</span> <span class="t-type">kairos calibrate -- llama-bench -m $m3 -ngl 99 -p 0 -n 256 -r 3</span></span><span class="ln"> </span><span class="ln">KAIROS 0.2.0</span><span class="ln"><span class="t-dim">--------------------------------------------</span></span><span class="ln">  GPU         NVIDIA GeForce RTX 3050 Laptop GPU</span><span class="ln">  SM clock    210 MHz</span><span class="ln"> </span><span class="ln">  Command     <span class="t-cyan">llama-bench -m qwen2.5-3b-instruct-q4_k_m.gguf -ngl 99 -p 0 -n 256 -r 3</span></span><span class="ln">  Clocks      1050, 1222, 1402, 1575, 1747, 1927 MHz, and the driver default</span><span class="ln">  Limit       decode at most 5 % slower than the default</span><span class="ln">              <span class="t-dim">Ctrl+C to stop. The clock is reset at the end, also after an error.</span></span><span class="ln"> </span><span class="ln">  GPU         <span class="t-green">quiet (at most 0 % busy in 3 s)</span></span><span class="ln"> </span><span class="ln">  [ 1/21]  default       80.9 t/s    779.8 J  12.75 s  SM 1658 MHz</span><span class="ln">  [ 2/21]  1050 MHz      67.8 t/s    501.5 J  13.99 s  SM 1050 MHz</span><span class="ln">  [ 3/21]  1222 MHz      74.0 t/s    535.6 J  12.90 s  SM 1222 MHz</span><span class="ln">  [ 4/21]  1402 MHz      77.5 t/s    591.4 J  12.45 s  SM 1402 MHz</span><span class="ln">  [ 5/21]  1575 MHz      79.5 t/s    646.2 J  12.19 s  SM 1575 MHz</span><span class="ln"><span class="t-dim">  ...</span></span><span class="ln"> </span><span class="ln">  Refine      <span class="t-cyan">1282, 1335 MHz, near the limit</span></span><span class="ln">  [22/27]  1282 MHz      76.1 t/s    549.7 J  11.83 s  SM 1282 MHz</span><span class="ln"><span class="t-dim">  ...</span></span><span class="ln"> </span><span class="ln">  Model       qwen2 3B Q4_K - Medium</span><span class="ln"> </span><span class="ln"><span class="t-bold">  SM clock   Decode t/s    Speed   Energy J   Energy   Spread</span></span><span class="ln">  -----------------------------------------------------------</span><span class="ln">  default          81.1    +0.0%      756.0    +0.0%     5.8%</span><span class="ln">  1927 MHz         80.8    -0.4%      787.1    +4.1%     6.0%</span><span class="ln">  1747 MHz         80.8    -0.4%      765.1    +1.2%     2.5%</span><span class="ln">  1575 MHz         79.6    -1.9%      657.3   -13.0%     4.7%</span><span class="ln"><span class="t-green">  1402 MHz         78.0    -3.8%      579.1   -23.4%     3.4%  &lt;- chosen</span></span><span class="ln">  1335 MHz         76.9    -5.1%      563.0   -25.5%     1.0%</span><span class="ln">  1282 MHz         76.1    -6.1%      547.5   -27.6%     1.4%</span><span class="ln">  1222 MHz         74.4    -8.2%      537.8   -28.9%     2.0%</span><span class="ln">  1050 MHz         68.2   -15.9%      504.3   -33.3%     1.4%</span><span class="ln"> </span><span class="ln">  Decode      <span class="t-green">1402 MHz: -23.4 % energy, -3.8 % speed (limit -5 %)</span></span><span class="ln">              <span class="t-dim">Saved as the decode clock for this GPU, driver and model</span></span></pre>
+</div>
+
+<h2 id="lock">kairos lock and kairos reset</h2>
+<p class="usage">kairos lock &lt;MHz&gt; [seconds]<br>kairos reset</p>
+<p><code>lock</code> locks the SM clock for some seconds (default 5), then resets it. The clock goes to the nearest supported value. Ctrl+C stops it early. <code>reset</code> gives the clock back to the driver at once. Use them to try a clock by hand.</p>
+<div class="term " role="img" aria-label="kairos lock">
+<div class="term-bar"><i></i><i></i><i></i><span>kairos lock</span></div>
+<pre class="term-body"><span class="ln"><span class="t-prompt">PS&gt;</span> <span class="t-type">kairos lock 1500 60</span></span><span class="ln"> </span><span class="ln">KAIROS 0.2.0</span><span class="ln"><span class="t-dim">--------------------------------------------</span></span><span class="ln">  GPU         NVIDIA GeForce RTX 3050 Laptop GPU</span><span class="ln">  Bus ID      00000000:01:00.0</span><span class="ln">  SM range    405 - 2100 MHz</span><span class="ln">  SM clock    1372 MHz</span><span class="ln"> </span><span class="ln">  Lock        <span class="t-cyan">1500 MHz for 60 s</span></span><span class="ln">  Actual      <span class="t-green">1500 MHz after 85 ms</span></span><span class="ln">              <span class="t-dim">Ctrl+C to stop. A lock set by another program is replaced.</span></span><span class="ln"> </span><span class="ln">  Reset       <span class="t-green">clock back to driver default</span></span></pre>
+</div>
+
+<h2 id="bench">kairos bench</h2>
+<div class="tw"><table>
+<tr><th>Command</th><th>What it measures</th></tr>
+<tr><td><code>bench run -- &lt;program&gt;</code></td><td>The GPU energy, time, average power and SM clock of any program, from its start to its end. Exits with the program&rsquo;s exit code.</td></tr>
+<tr><td><code>bench sensor [secs]</code></td><td>How often each power sensor of this GPU gives a new value.</td></tr>
+<tr><td><code>bench energy [secs] [compute|memory]</code></td><td>The energy of a synthetic GPU load, from every energy source, to compare them.</td></tr>
+<tr><td><code>bench sweep [compute|memory|both] [secs]</code></td><td>Energy and time per launch of a synthetic load at a range of clocks. For study only: use <code>calibrate</code> to choose the decode clock.</td></tr>
+</table></div>
+<div class="term " role="img" aria-label="kairos bench run">
+<div class="term-bar"><i></i><i></i><i></i><span>kairos bench run</span></div>
+<pre class="term-body"><span class="ln"><span class="t-prompt">PS&gt;</span> <span class="t-type">kairos bench run -- llama-bench -m $m -ngl 99 -p 512 -n 256 -r 3</span></span><span class="ln"> </span><span class="ln">  +-----------------------------------------------------+</span><span class="ln">  | bench run                                     GPU 0 |</span><span class="ln">  +=====================================================+</span><span class="ln">  | Exit code  0              | Time      7.58 s        |</span><span class="ln">  | Energy     <span class="t-bold">372.1 J</span>        | Power     49.1 W        |</span><span class="ln">  | Source     energy counter | SM clock  1573 MHz mean |</span><span class="ln">  +-----------------------------------------------------+</span></pre>
+</div>
+
+<h2 id="global">Options, colours and exit codes</h2>
+<p>Kairos uses colour only for meaning: <span class="t-swatch t-cyan">cyan</span> for what it is doing now, <span class="t-swatch t-green">green</span> for success and the chosen value, <span class="t-swatch t-yellow">yellow</span> for warnings and <span class="t-swatch t-red">red</span> for errors. Colours are off when the output goes to a file, or with <code>NO_COLOR</code> set.</p>
+<p><code>-v</code> or <code>--verbose</code> on any command shows the log on the console. <code>kairos help</code> lists the commands, <code>kairos version</code> shows the version.</p>
+<div class="tw"><table>
+<tr><th>Exit code</th><th>Meaning</th></tr>
+<tr><td><code>0</code></td><td>Success</td></tr>
+<tr><td><code>1</code></td><td>Error. Kairos shows the cause and a fix.</td></tr>
+<tr><td><code>2</code></td><td>Another Kairos process controls the GPU</td></tr>
+<tr><td><code>64</code></td><td>The command line is not correct</td></tr>
+</table></div>
+
+<h2 id="llama">Using llama.cpp</h2>
+<p>Kairos works inside llama.cpp through a small patch for version <strong>b13551</strong>. The patch calls Kairos before each batch, and is off unless <code>KAIROS=1</code>, so one build runs with and without Kairos.</p>
+<pre><code>cd llama.cpp
+git checkout b13551
+git apply "C:\Program Files\Kairos\integrations\llama.cpp\kairos-b13551.patch"
+
+cmake -S . -B build -G Ninja -DGGML_CUDA=ON -DLLAMA_KAIROS=ON -DKAIROS_DIR="C:/Program Files/Kairos"
+cmake --build build</code></pre>
+<p>Build from a Developer PowerShell for Visual Studio. With an installed Kairos, <code>kairos_api.dll</code> is on the PATH already.</p>
+<div class="tw"><table>
+<tr><th>Variable</th><th>Meaning</th></tr>
+<tr><td><code>KAIROS=1</code></td><td>Turn Kairos on</td></tr>
+<tr><td><code>KAIROS_GPU=n</code></td><td>The GPU to control (default 0)</td></tr>
+<tr><td><code>KAIROS_VERBOSE=1</code></td><td>Show the Kairos log on the console</td></tr>
+</table></div>
+<p>To check it: with <code>KAIROS_VERBOSE=1</code>, the log shows which model and clock Kairos picked.</p>
+<pre><code>level=info comp=api msg=opened model="qwen2 3B Q4_K - Medium" calibration="qwen2 3B Q4_K - Medium" decode_mhz=1402 calibrated=true</code></pre>
+
+<h2 id="calibration">How calibration works</h2>
+<ol>
+<li><strong>A quiet GPU.</strong> Kairos checks the GPU use for 3 seconds, including the video engines. Above 20% it stops; it checks again before every run.</li>
+<li><strong>A wide pass.</strong> The driver default and 6 clocks from half to almost full, 3 runs each, in the order low&ndash;high, high&ndash;low, low&ndash;high, so heat affects every clock the same.</li>
+<li><strong>A close pass.</strong> 2 more clocks between the last clock within the limit and the first one outside it.</li>
+<li><strong>The choice.</strong> The lowest-energy clock within the limit, and only if its saving is larger than the spread between its runs. If no clock qualifies, decode keeps the driver default.</li>
+</ol>
+<p>Each model gets its own calibration, by the name llama.cpp gives it, for example <code>qwen2 1.5B Q4_K - Medium</code>. A bigger model usually accepts a lower clock. Calibrate again after a driver update: Kairos ignores a calibration from a different driver.</p>
+
+<h2 id="api">C API</h2>
+<p>For an inference engine: include <code>kairos/kairos.h</code> and link <code>kairos_api</code>. A handle is not thread-safe; call it from one thread or behind a lock.</p>
+<pre><code>#include "kairos/kairos.h"
+
+kairos_t* k = NULL;
+if (kairos_open_model(0, "qwen2 3B Q4_K - Medium", &amp;k) &lt;= KAIROS_NOT_CALIBRATED) {
+    kairos_on_batch(k, 512);   /* prefill: driver default */
+    kairos_on_batch(k, 1);     /* decode: the calibrated clock */
+    kairos_on_idle(k);         /* reply done: driver default */
+    kairos_close(k);
+}</code></pre>
+<div class="tw"><table>
+<tr><th>Function</th><th>Meaning</th></tr>
+<tr><td><code>kairos_open(gpu, &amp;k)</code></td><td>Open for one GPU, with the calibration for any model.</td></tr>
+<tr><td><code>kairos_open_model(gpu, model, &amp;k)</code></td><td>Open with the calibration of this model. Returns <code>KAIROS_OK</code>, <code>KAIROS_NOT_CALIBRATED</code>, <code>KAIROS_BUSY</code> or <code>KAIROS_ERROR</code>.</td></tr>
+<tr><td><code>kairos_on_batch(k, n)</code></td><td>Before each batch of <code>n</code> tokens. 32 or more is prefill.</td></tr>
+<tr><td><code>kairos_on_idle(k)</code></td><td>A request is done: back to the driver default.</td></tr>
+<tr><td><code>kairos_close(k)</code></td><td>Reset the clock, release the GPU, free the handle.</td></tr>
+<tr><td><code>kairos_decode_mhz(k)</code></td><td>The decode clock, or 0 if not calibrated.</td></tr>
+<tr><td><code>kairos_last_error()</code></td><td>Why the last open on this thread failed.</td></tr>
+</table></div>
+
+<h2 id="files">Files and logs</h2>
+<div class="tw"><table>
+<tr><th>What</th><th>Windows</th><th>Linux</th></tr>
+<tr><td>Calibrations</td><td><code>%ProgramData%\kairos\calibration-*.txt</code></td><td><code>/var/lib/kairos/</code></td></tr>
+<tr><td>State (a lock in use)</td><td><code>%ProgramData%\kairos\</code></td><td><code>/run/kairos/</code></td></tr>
+<tr><td>Log</td><td><code>%ProgramData%\kairos\kairos.log</code></td><td><code>/var/log/kairos.log</code> as root</td></tr>
+</table></div>
+<p>The log uses <a href="https://brandur.org/logfmt">logfmt</a>: one line per action, with a UTC time, a level, the part of Kairos and fields. Above 1 MiB it moves to <code>kairos.log.1</code>.</p>
+
+<h2 id="safety">Safety</h2>
+<ul>
+<li>The clock is reset on a normal exit, on Ctrl+C, and when the console window closes.</li>
+<li>Before each lock, Kairos writes a state file. After a crash, the next Kairos finds it and resets the clock.</li>
+<li>One owner per GPU: a second Kairos process does not change the clock.</li>
+<li>The clock changes only speed and power. The output of the model stays the same.</li>
+</ul>
+
+<h2 id="errors">Error codes</h2>
+<p>Every error and warning shows a code, the cause and a fix. Errors are red, warnings yellow:</p>
+<div class="term " role="img" aria-label="An error">
+<div class="term-bar"><i></i><i></i><i></i><span>An error</span></div>
+<pre class="term-body"><span class="ln"><span class="t-prompt">PS&gt;</span> <span class="t-type">kairos lock 1500</span></span><span class="ln"><span class="t-dim">  ...</span></span><span class="ln">  <span class="t-rb">error[KRS-204]:</span> <span class="t-bold">cannot lock the SM clock to 1500 MHz</span></span><span class="ln">    cause: NVML_ERROR_NO_PERMISSION in nvmlDeviceSetGpuLockedClocks (Insufficient Permissions)</span><span class="ln">      fix: run the terminal as administrator</span></pre>
+</div>
+<div class="term " role="img" aria-label="A warning">
+<div class="term-bar"><i></i><i></i><i></i><span>A warning</span></div>
+<pre class="term-body"><span class="ln"><span class="t-prompt">PS&gt;</span> <span class="t-type">kairos status</span></span><span class="ln"><span class="t-dim">  ...</span></span><span class="ln">  <span class="t-yb">warning[KRS-408]:</span> <span class="t-bold">the GPU is busy with other work (15 %)</span></span><span class="ln">    cause: another program uses the GPU, for example a video, a game or a video call</span><span class="ln">      fix: close the programs before &quot;kairos bench&quot; or a calibration</span></pre>
+</div>
+<div class="tw"><table>
+<tr><th>Code</th><th>Meaning</th></tr>
+<tr><td><code>KRS-101</code></td><td>Unknown command</td></tr>
+<tr><td><code>KRS-102</code></td><td>Wrong number of arguments for a command</td></tr>
+<tr><td><code>KRS-103</code></td><td>A value is not a whole number</td></tr>
+<tr><td><code>KRS-104</code></td><td>A value is out of range</td></tr>
+<tr><td><code>KRS-105</code></td><td>The clock is outside the lockable range of this GPU</td></tr>
+<tr><td><code>KRS-201</code></td><td>NVML could not start (no driver, or the driver is not running)</td></tr>
+<tr><td><code>KRS-202</code></td><td>No GPU at this index</td></tr>
+<tr><td><code>KRS-203</code></td><td>Cannot read GPU information</td></tr>
+<tr><td><code>KRS-204</code></td><td>Cannot lock the SM clock (usually: not administrator)</td></tr>
+<tr><td><code>KRS-205</code></td><td>Cannot reset the SM clock</td></tr>
+<tr><td><code>KRS-206</code></td><td>Warning: the SM clock is lower than locked (power or temperature limit)</td></tr>
+<tr><td><code>KRS-301</code></td><td>Another Kairos process controls this GPU (exit code 2)</td></tr>
+<tr><td><code>KRS-302</code></td><td>Cannot create the owner lock</td></tr>
+<tr><td><code>KRS-303</code></td><td>Cannot create or write the state folder or file</td></tr>
+<tr><td><code>KRS-304</code></td><td>The state folder is not safe (a link, wrong owner, or writable by others)</td></tr>
+<tr><td><code>KRS-305</code></td><td>Warning: a stopped Kairos left the clock locked; Kairos reset it</td></tr>
+<tr><td><code>KRS-401</code></td><td>CUDA error in the GPU load</td></tr>
+<tr><td><code>KRS-402</code></td><td>Not enough free GPU memory for the GPU load</td></tr>
+<tr><td><code>KRS-403</code></td><td>This energy source is not available on this GPU</td></tr>
+<tr><td><code>KRS-404</code></td><td>The energy counter went backwards (the driver restarted)</td></tr>
+<tr><td><code>KRS-405</code></td><td>Warning: the GPU temperature did not become stable during the warm-up</td></tr>
+<tr><td><code>KRS-406</code></td><td>Cannot start the program to measure</td></tr>
+<tr><td><code>KRS-407</code></td><td>Cannot read the results in the output of llama-bench</td></tr>
+<tr><td><code>KRS-408</code></td><td>Warning: other work uses the GPU, so measurements can be wrong</td></tr>
+<tr><td><code>KRS-409</code></td><td>The GPU is too busy to calibrate (add --force to continue)</td></tr>
+<tr><td><code>KRS-410</code></td><td>The benchmark program stopped with an error</td></tr>
+<tr><td><code>KRS-501</code></td><td>Warning: the clock controller could not lock the decode clock</td></tr>
+<tr><td><code>KRS-502</code></td><td>Warning: the clock controller could not reset the clock</td></tr>
+<tr><td><code>KRS-901</code></td><td>A bug in Kairos. Please report it with the log file</td></tr>
+</table></div>
+
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Tested on one GPU (RTX 3050 Laptop) and two models (Qwen2.5 1.5B and 3B). Other GPUs and models need their own calibration.</li>
+<li>Kairos uses one decode clock per model. It does not change it during a long reply.</li>
+<li>Kairos measures the GPU only. If decode takes longer, the rest of the computer can use a little more energy.</li>
+<li>NVIDIA GPUs only.</li>
+</ul>
+</main>
+</div>
+
+<footer class="foot">
+<div class="foot-in">
+  <p>Kairos, by <a href="https://ujaanmukherjee.com">Ujaan Mukherjee</a>. MIT licensed.</p>
+  <nav aria-label="Elsewhere">
+    <a href="docs.html">Docs</a>
+    <a href="https://github.com/KireinaR/kairos">Code</a>
+    <a href="https://github.com/KireinaR/kairos/releases">Releases</a>
+    <a href="https://github.com/KireinaR/kairos/tree/main/results">Results</a>
+  </nav>
+</div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

@@ -42,6 +42,12 @@
   +---------------------------------------------------------------------------+
 ```
 
+<p align="center">
+  <img src="assets/kairos-calibrate.gif" alt="kairos calibrate on Qwen2.5 3B: 21 runs at 7 clocks, then the table of speed and energy, 1402 MHz chosen" width="760">
+</p>
+
+<p align="center"><sub>A calibration of Qwen2.5 3B on an RTX 3050 Laptop GPU, shortened. The output is from a real run.</sub></p>
+
 ## Overview
 
 LLM inference has two phases with different hardware limits:
@@ -533,6 +539,7 @@ assets/            The logo and the wordmark: SVG (vector) and high-res PNG, whi
 examples/          A C program that uses the API
 integrations/      The llama.cpp patch and its instructions
 packaging/         The Windows installer (Inno Setup), the zip scripts and the icon
+site/              The website, kairos.ujaanmukherjee.com (static, on Vercel)
 tests/             Unit tests and the simulated GPU
 results/           Measured results: a JSON data file and a report for each test
 ```
