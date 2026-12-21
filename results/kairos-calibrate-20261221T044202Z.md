@@ -39,6 +39,24 @@ Kairos selected 1575 MHz and saved it as the calibration.
 | Time | 7.44 s | 7.58 s | +1.9% |
 | Mean SM clock | 1691 MHz | 1573 MHz | |
 
+## Check with the llama.cpp hook, 3 pairs
+
+The same command, 3 times without and 3 times with `KAIROS=1`, in the order
+without, with, without, with, without, with. 5 s pause between runs.
+
+| Pair | pp512 off / on (t/s) | tg256 off / on (t/s) | Energy off / on (J) | Energy |
+|---|---|---|---|---|
+| 1 | 5316 / 5488 | 144.6 / 141.6 | 450.2 / 373.6 | -17.0% |
+| 2 | 5371 / 5287 | 146.5 / 140.7 | 453.7 / 381.8 | -15.8% |
+| 3 | 5419 / 5309 | 145.5 / 141.4 | 444.2 / 386.3 | -13.0% |
+| **Mean** | **5369 / 5361 (-0.1%)** | **145.5 / 141.2 (-2.9%)** | **449.4 / 380.6** | **-15.3%** |
+
+Total time: 7.53 s without, 7.74 s with Kairos (+2.8%).
+
+The energy with Kairos increases in each pair (373.6, 381.8, 386.3 J), but
+the mean SM clock decreases (1541, 1514, 1506 MHz). The GPU becomes hotter
+during the test, and a hot GPU uses more power at the same clock.
+
 ## Observations
 
 1. Kairos selected the decode clock without help. The result agrees with the manual sweep `kairos-llama-sweep-20261220T204300Z` (1650 MHz: -17.4% energy, -2.3% speed).
@@ -48,6 +66,6 @@ Kairos selected 1575 MHz and saved it as the calibration.
 
 ## Limits
 
-- The hook check is one run without and one run with Kairos. Do more runs before a claim.
+- The hook check has 3 pairs. The saving decreases from 17.0% to 13.0% while the GPU becomes hotter. Measure a longer test to know the saving at a stable temperature.
 - One model, one GPU, one context length (256 tokens).
 - The energy is for the full process. It includes the model load.
