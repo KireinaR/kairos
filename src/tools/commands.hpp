@@ -33,6 +33,9 @@ int cmd_bench_run(kairos::NvmlGpu& gpu, const Args& a);
 // Energy and time per launch at a range of locked clocks.
 int cmd_bench_sweep(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner, const Args& a);
 
+// The decode clock from real runs of llama-bench, saved as the calibration.
+int cmd_calibrate(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner, const Args& a);
+
 // --- Helpers for the commands
 
 // Sleep in short steps, so a shutdown request is noticed quickly.

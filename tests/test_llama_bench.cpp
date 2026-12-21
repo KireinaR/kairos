@@ -129,3 +129,25 @@ TEST_CASE("llama-bench: the real b13551 output is read") {
     CHECK(t[0].stddev_ts == doctest::Approx(7.697447));
     CHECK(t[0].samples_ts == std::vector<double>{135.866, 146.751});
 }
+
+TEST_CASE("llama-bench: -o json is added only when missing") {
+    CHECK(kairos::with_json_output({"b", "-m", "x"}) == std::vector<std::string>{"b", "-m", "x", "-o", "json"});
+    CHECK(kairos::with_json_output({"b", "-o", "json"}) == std::vector<std::string>{"b", "-o", "json"});
+}
+
+TEST_CASE("llama-bench: the generated token count is read from -n") {
+    CHECK(kairos::gen_tokens({"b", "-n", "256"}) == 256);
+    CHECK(kairos::gen_tokens({"b", "--n-gen", "512,128"}) == 128);
+    CHECK_FALSE(kairos::gen_tokens({"b", "-p", "0"}));
+    CHECK_FALSE(kairos::gen_tokens({"b", "-n"}));
+}
+
+TEST_CASE("llama-bench: the decode speed uses only generation tests") {
+    std::vector<kairos::BenchTest> t(3);
+    t[0].n_prompt = 512; t[0].avg_ts = 4800;            // prefill: not decode
+    t[1].n_gen = 256; t[1].avg_ts = 140;
+    t[2].n_gen = 128; t[2].avg_ts = 150;
+    REQUIRE(kairos::decode_speed(t));
+    CHECK(*kairos::decode_speed(t) == doctest::Approx(145));
+    CHECK_FALSE(kairos::decode_speed({t[0]}));
+}

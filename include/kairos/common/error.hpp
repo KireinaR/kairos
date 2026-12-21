@@ -39,6 +39,8 @@ enum class Code : int {
     ProcessStart = 406,
     BenchOutput = 407,
     GpuBusy = 408,  // warning
+    GpuTooBusy = 409,
+    BenchFailed = 410,
 
     DecodeLockFailed = 501,    // warning
     ControlResetFailed = 502,  // warning

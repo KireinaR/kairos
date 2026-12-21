@@ -114,6 +114,27 @@ Args parse_args(int argc, char** argv) {
         if (a.secs <= 0)
             throw Error(Code::OutOfRange, "seconds must be more than 0",
                         "got " + std::to_string(a.secs));
+    } else if (cmd == "calibrate") {
+        a.cmd = Command::Calibrate;
+        for (std::size_t i = 1; i < words.size(); ++i) {
+            if (words[i] == "--force") {
+                a.force = true;
+            } else if (words[i] == "--max-slowdown") {
+                if (i + 1 >= words.size())
+                    throw Error(Code::ArgumentCount, "--max-slowdown needs a value in %", "",
+                                "for example: kairos calibrate --max-slowdown 5 -- llama-bench ...");
+                a.max_slowdown_pct = parse_int(words[++i], "--max-slowdown");
+                if (a.max_slowdown_pct < 1 || a.max_slowdown_pct > 50)
+                    throw Error(Code::OutOfRange, "--max-slowdown must be from 1 to 50 %",
+                                "got " + std::to_string(a.max_slowdown_pct));
+            } else {
+                throw Error(Code::UnknownCommand, "unknown calibrate option \"" + words[i] + "\"", "",
+                            "kairos calibrate [--max-slowdown %] [--force] -- llama-bench ...");
+            }
+        }
+        if (a.command.empty())
+            throw Error(Code::ArgumentCount, "calibrate needs a llama-bench command after --", "",
+                        "kairos calibrate -- llama-bench -m model.gguf -ngl 99 -p 0 -n 256 -r 3");
     } else if (cmd == "help" || cmd == "-h" || cmd == "--help") {
         a.cmd = Command::Help;
     } else if (cmd == "version" || cmd == "--version") {
@@ -137,6 +158,9 @@ void print_usage(std::ostream& out) {
         << "    kairos bench sweep [compute|memory|both] [secs]\n"
         << "                                 energy and time per launch at a range of\n"
         << "                                 locked clocks; saves a JSON file (default 3 s)\n"
+        << "    kairos calibrate [--max-slowdown %] [--force] -- <llama-bench command>\n"
+        << "                                 choose the decode clock from real llama.cpp\n"
+        << "                                 runs (default limit 5 %); saves it and a JSON file\n"
         << "    kairos bench run -- <program> [arguments]\n"
         << "                                 GPU energy and time of a program, start to end\n"
         << "    kairos help                  show this text\n"
@@ -158,6 +182,7 @@ const char* command_name(Command c) {
         case Command::BenchEnergy: return "bench energy";
         case Command::BenchSweep:  return "bench sweep";
         case Command::BenchRun:    return "bench run";
+        case Command::Calibrate:   return "calibrate";
         case Command::Help:    return "help";
         case Command::Version: return "version";
     }

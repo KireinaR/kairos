@@ -96,3 +96,19 @@ TEST_CASE("cli: bench run takes the program after --, unchanged") {
     CHECK(error_code({"bench", "run"}) == 102);        // no program
     CHECK(error_code({"bench", "run", "x", "--", "p"}) == 102);
 }
+
+TEST_CASE("cli: calibrate takes options before -- and the command after") {
+    const auto a = parse({"calibrate", "--max-slowdown", "3", "--force", "--", "llama-bench", "-m", "m.gguf"});
+    CHECK(a.cmd == Command::Calibrate);
+    CHECK(a.max_slowdown_pct == 3);
+    CHECK(a.force);
+    CHECK(a.command == std::vector<std::string>{"llama-bench", "-m", "m.gguf"});
+    const auto d = parse({"calibrate", "--", "llama-bench"});
+    CHECK(d.max_slowdown_pct == 5);
+    CHECK_FALSE(d.force);
+    CHECK(error_code({"calibrate"}) == 102);                                  // no command
+    CHECK(error_code({"calibrate", "--max-slowdown", "--", "x"}) == 102);    // no value
+    CHECK(error_code({"calibrate", "--max-slowdown", "0", "--", "x"}) == 104);
+    CHECK(error_code({"calibrate", "--max-slowdown", "abc", "--", "x"}) == 103);
+    CHECK(error_code({"calibrate", "--fast", "--", "x"}) == 101);
+}

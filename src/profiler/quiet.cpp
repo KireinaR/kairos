@@ -31,6 +31,7 @@ QuietReport check_quiet(Gpu& gpu, const std::vector<long>& ignore, std::chrono::
         if (const auto u = gpu.utilization_pct()) {
             sum += *u;
             ++n;
+            if (!r.peak_pct || *u > *r.peak_pct) r.peak_pct = *u;
         }
         if (window.count() > 0) std::this_thread::sleep_for(step);
     } while (std::chrono::steady_clock::now() < end);
@@ -46,6 +47,22 @@ BusyLevel busy_level(const QuietReport& r) {
     if (*r.busy_pct <= kQuietMaxPct) return BusyLevel::Quiet;
     if (*r.busy_pct <= kSomeMaxPct) return BusyLevel::Some;
     return BusyLevel::High;
+}
+
+BusyLevel peak_level(const QuietReport& r) {
+    if (!r.peak_pct) return r.others.empty() ? BusyLevel::Quiet : BusyLevel::Some;
+    if (*r.peak_pct <= kPeakQuietMaxPct) return BusyLevel::Quiet;
+    if (*r.peak_pct <= kPeakSomeMaxPct) return BusyLevel::Some;
+    return BusyLevel::High;
+}
+
+QuietReport wait_until_quiet(Gpu& gpu, const std::vector<long>& ignore,
+                             std::chrono::milliseconds window, std::chrono::milliseconds max_wait) {
+    const auto end = std::chrono::steady_clock::now() + max_wait;
+    for (;;) {
+        auto r = check_quiet(gpu, ignore, window);
+        if (busy_level(r) == BusyLevel::Quiet || std::chrono::steady_clock::now() >= end) return r;
+    }
 }
 
 bool is_quiet(const QuietReport& r) { return busy_level(r) == BusyLevel::Quiet; }

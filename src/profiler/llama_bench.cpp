@@ -140,4 +140,44 @@ bool asks_for_json(const std::vector<std::string>& args) {
     return false;
 }
 
+std::vector<std::string> with_json_output(std::vector<std::string> args) {
+    if (!asks_for_json(args)) {
+        args.push_back("-o");
+        args.push_back("json");
+    }
+    return args;
+}
+
+std::optional<int> gen_tokens(const std::vector<std::string>& args) {
+    std::optional<int> smallest;
+    for (std::size_t i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] != "-n" && args[i] != "--n-gen") continue;
+        const std::string& v = args[i + 1];
+        std::size_t start = 0;
+        while (start <= v.size()) {
+            const std::size_t comma = v.find(',', start);
+            const std::string part = v.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+            char* end = nullptr;
+            const long n = std::strtol(part.c_str(), &end, 10);
+            if (!part.empty() && *end == '\0' && n > 0 && (!smallest || n < *smallest))
+                smallest = static_cast<int>(n);
+            if (comma == std::string::npos) break;
+            start = comma + 1;
+        }
+    }
+    return smallest;
+}
+
+std::optional<double> decode_speed(const std::vector<BenchTest>& tests) {
+    double sum = 0;
+    int n = 0;
+    for (const auto& t : tests)
+        if (t.n_gen > 0 && t.n_prompt == 0) {
+            sum += t.avg_ts;
+            ++n;
+        }
+    if (n == 0) return std::nullopt;
+    return sum / n;
+}
+
 }  // namespace kairos

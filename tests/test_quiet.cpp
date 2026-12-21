@@ -95,3 +95,39 @@ TEST_CASE("quiet: the three busy levels") {
     r.others.push_back({5, "game.exe", false});
     CHECK(kairos::busy_level(r) == kairos::BusyLevel::Some);
 }
+
+TEST_CASE("quiet: the peak catches a short burst that the mean misses") {
+    FakeGpu gpu;
+    gpu.scripted_utilization = {0, 0, 0, 15, 0};  // the last value repeats
+    const auto r = kairos::check_quiet(gpu, {}, std::chrono::milliseconds(950));  // about 10 reads
+    REQUIRE(r.peak_pct);
+    CHECK(*r.peak_pct == doctest::Approx(15));
+    CHECK(kairos::busy_level(r) == kairos::BusyLevel::Quiet);
+    CHECK(kairos::peak_level(r) == kairos::BusyLevel::Some);
+}
+
+TEST_CASE("quiet: an idle desktop peak of 3 % is quiet") {
+    kairos::QuietReport r;
+    r.busy_pct = 0.5;
+    r.peak_pct = 3.0;
+    CHECK(kairos::peak_level(r) == kairos::BusyLevel::Quiet);
+    r.peak_pct = 12.0;
+    CHECK(kairos::peak_level(r) == kairos::BusyLevel::Some);
+}
+
+TEST_CASE("quiet: wait until the use of the last program has gone") {
+    FakeGpu gpu;
+    gpu.scripted_utilization = {70, 40, 0};  // the end of the last run, then idle
+    const auto r = kairos::wait_until_quiet(gpu, {}, std::chrono::milliseconds(0), std::chrono::milliseconds(5000));
+    REQUIRE(r.busy_pct);
+    CHECK(*r.busy_pct == doctest::Approx(0));
+    CHECK(gpu.utilization_reads == 3);
+}
+
+TEST_CASE("quiet: waiting stops after max_wait") {
+    FakeGpu gpu;
+    gpu.scripted_utilization = {50};  // always busy
+    const auto r = kairos::wait_until_quiet(gpu, {}, std::chrono::milliseconds(100), std::chrono::milliseconds(300));
+    REQUIRE(r.busy_pct);
+    CHECK(kairos::busy_level(r) == kairos::BusyLevel::High);
+}

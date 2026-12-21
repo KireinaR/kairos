@@ -92,6 +92,7 @@ if(KAIROS_WITH_NVML)
         src/tools/cmd_lock.cpp
         src/tools/cmd_bench.cpp
         src/tools/cmd_sweep.cpp
+        src/tools/cmd_calibrate.cpp
     )
     target_link_libraries(kairos PRIVATE kairos_cli kairos_core kairos_gpu_nvml kairos_load)
     target_compile_definitions(kairos PRIVATE KAIROS_VERSION="${PROJECT_VERSION}")

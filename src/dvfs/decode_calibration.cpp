@@ -77,12 +77,12 @@ std::vector<int> refine_clocks(const std::vector<int>& supported, const std::vec
     return between(supported, highest_fail, lowest_pass, count);
 }
 
-std::optional<DecodeChoice> choose_decode(const std::vector<ClockRuns>& runs, double max_slowdown_pct) {
+std::optional<ClockChoice> choose_decode(const std::vector<ClockRuns>& runs, double max_slowdown_pct) {
     const ClockRuns* base = find_default(runs);
     if (!base) return std::nullopt;
 
     const double base_j = mean(base->joules);
-    DecodeChoice best;  // mhz 0: keep the default
+    ClockChoice best;  // mhz 0: keep the default
     for (const auto& r : runs) {
         if (r.mhz <= 0 || r.speed.empty() || r.joules.empty()) continue;
         const double sp = speed_pct(r, *base);

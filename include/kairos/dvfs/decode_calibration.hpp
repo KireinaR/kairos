@@ -11,7 +11,7 @@ struct ClockRuns {
     std::vector<double> joules; // energy, one per run
 };
 
-struct DecodeChoice {
+struct ClockChoice {
     int mhz = 0;            // 0: no clock is good enough, keep the default
     double speed_pct = 0;   // vs the default, negative = slower
     double energy_pct = 0;  // vs the default, negative = less energy
@@ -28,6 +28,6 @@ std::vector<int> refine_clocks(const std::vector<int>& supported, const std::vec
 // The lowest-energy clock that is at most max_slowdown_pct slower than the
 // default, and saves more energy than the run-to-run spread. runs must hold
 // the default (mhz == 0).
-std::optional<DecodeChoice> choose_decode(const std::vector<ClockRuns>& runs, double max_slowdown_pct);
+std::optional<ClockChoice> choose_decode(const std::vector<ClockRuns>& runs, double max_slowdown_pct);
 
 } //namespace kairos

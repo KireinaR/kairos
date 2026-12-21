@@ -306,32 +306,24 @@ int cmd_bench_sweep(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owne
     for (const auto& k : kernels) {
         if (k.kind != kairos::LoadKind::Memory) continue;
         if (!complete) {
-            row("Decode", "not chosen: the sweep was stopped", term::yellow());
+            row("Memory", "no clock chosen: the sweep was stopped", term::yellow());
             break;
         }
         const auto choice = kairos::choose_decode_clock(k, set.max_decode_slowdown_pct);
         if (!choice) {
-            row("Decode", "no clock uses less energy within +" + fixed(set.max_decode_slowdown_pct, 0) +
-                              " % time: Kairos keeps the driver default",
+            row("Memory", "no clock uses less energy within +" + fixed(set.max_decode_slowdown_pct, 0) +
+                              " % time",
                 term::yellow());
             break;
         }
-        kairos::Calibration cal;
-        cal.decode_mhz = choice->mhz;
-        cal.max_slowdown_pct = set.max_decode_slowdown_pct;
-        cal.energy_pct = choice->energy_pct;
-        cal.time_pct = choice->time_pct;
-        cal.gpu_uuid = gpu.uuid();
-        cal.driver = gpu.driver_version();
-        cal.time = klog::utc_now();
-        cal.source = ec ? path : full;
-        const std::string cal_path = kairos::calibration_path(kairos::default_data_dir(), cal.gpu_uuid);
-        kairos::write_calibration(cal_path, cal);
-        row("Decode", std::to_string(choice->mhz) + " MHz: " + fixed(choice->energy_pct, 1) +
+        // Not saved as the calibration: the memory kernel is less sensitive to
+        // the clock than real decode (1125 MHz: +2 % here, -18 % in llama.cpp).
+        row("Memory", std::to_string(choice->mhz) + " MHz: " + fixed(choice->energy_pct, 1) +
                           " % energy, " + (choice->time_pct >= 0 ? "+" : "") + fixed(choice->time_pct, 1) +
                           " % time (limit +" + fixed(set.max_decode_slowdown_pct, 0) + " %)",
             term::green());
-        row("", "Saved as the decode clock for this GPU and driver: " + cal_path, term::dim());
+        row("", "Not saved as the decode clock: run \"kairos calibrate -- llama-bench ...\" for that.",
+            term::dim());
     }
     return kOk;
 }

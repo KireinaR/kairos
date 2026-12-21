@@ -169,6 +169,7 @@ The tests use a simulated GPU. They do not need a GPU or the CUDA Toolkit.
 | `kairos bench sensor [secs]`   | Measure how often each power source of the GPU gives a new value. |
 | `kairos bench energy [secs] [compute\|memory]` | Measure the energy of a GPU load with every energy source. |
 | `kairos bench sweep [compute\|memory\|both] [secs]` | Measure the energy and time per launch at a range of locked clocks. Saves a JSON file, and saves the decode clock for this GPU. Needs administrator rights. |
+| `kairos calibrate [--max-slowdown %] [--force] -- <llama-bench command>` | Choose the decode clock from real llama.cpp runs and save it. |
 | `kairos bench run -- <program> [arguments]` | Measure the GPU energy and time of another program, from its start to its end. |
 | `kairos help`                  | Show the commands. |
 | `kairos version`               | Show the version. |
@@ -191,16 +192,32 @@ During `kairos lock`, press Ctrl+C to stop early. Kairos then resets the clock.
 
 ### Decode clock (calibration)
 
-`kairos bench sweep` (with the memory kernel) selects the decode clock: the
-clock with the lowest energy per launch that is at most 5 % slower than the
-driver default. Kairos saves it for this GPU and driver:
+`kairos calibrate` selects the decode clock from real llama.cpp runs. Run it
+once as administrator, with no other program on the GPU:
+
+```powershell
+kairos calibrate -- llama-bench -m model.gguf -ngl 99 -p 0 -n 256 -r 3
+```
+
+Kairos runs the command at the driver default and at a spread of locked
+clocks, 3 times each, then at more clocks near the limit. It selects the clock
+with the lowest energy that is at most 5 % slower in decode (`--max-slowdown`
+changes the limit), if the saving is larger than the spread between runs.
+Kairos saves the clock for this GPU and driver, and the runs in a
+`kairos-calibrate-<time>.json` file in the current folder:
 
 | Platform | Calibration file |
 |----------|------------------|
 | Windows  | `%ProgramData%\kairos\calibration-<GPU UUID>.txt` |
 | Linux    | `/var/lib/kairos/calibration-<GPU UUID>.txt` |
 
-`kairos status` shows the decode clock. After a driver update, run the sweep
+Kairos stops if the GPU is busy with other work (a video, a game, a video
+call): such work changes the results. Add `--force` to continue.
+
+Do not use `kairos bench sweep` to select the decode clock. Its synthetic
+memory kernel is less sensitive to the clock than real decode.
+
+`kairos status` shows the decode clock. After a driver update, run the calibration
 again: Kairos does not use a calibration from a different driver.
 
 ## Errors
@@ -244,6 +261,8 @@ error[KRS-204]: cannot lock the SM clock to 900 MHz
 | KRS-406 | Cannot start the program to measure (`kairos bench run`) |
 | KRS-407 | Cannot read the results in the output of llama-bench |
 | KRS-408 | Warning: other work uses the GPU, so measurements can be wrong |
+| KRS-409 | The GPU is too busy with other work to calibrate (`--force` to continue) |
+| KRS-410 | The benchmark program stopped with an error |
 | **Clock controller** | |
 | KRS-501 | Warning: the clock controller could not lock the decode clock |
 | KRS-502 | Warning: the clock controller could not reset the clock |

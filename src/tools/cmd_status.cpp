@@ -32,10 +32,10 @@ int cmd_status(kairos::NvmlGpu& gpu) {
     const auto cal = kairos::read_calibration(kairos::calibration_path(kairos::default_data_dir(), uuid));
     box.separator();
     if (!cal) {
-        box.span({"Decode", "not calibrated: run \"kairos bench sweep memory\" as administrator",
+        box.span({"Decode", "not calibrated: run \"kairos calibrate -- llama-bench ...\" as administrator",
                   term::dim()});
     } else if (!kairos::calibration_matches(*cal, uuid, gpu.driver_version())) {
-        box.span({"Decode", "the calibration is for driver " + cal->driver + ": run the sweep again",
+        box.span({"Decode", "the calibration is for driver " + cal->driver + ": run \"kairos calibrate\" again",
                   term::yellow()});
     } else {
         box.span({"Decode", std::to_string(cal->decode_mhz) + " MHz (" + fixed(cal->energy_pct, 1) +
