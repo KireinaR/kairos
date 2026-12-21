@@ -17,7 +17,10 @@ permissions:
 jobs:
   windows:
     name: Windows zip
-    runs-on: windows-latest
+    # Visual Studio 2022, not 2026: CUDA 13.2 crashes with the Visual Studio
+    # 2026 compiler (cudafe++ ACCESS_VIOLATION), even for a 1-line kernel.
+    # Your own build can use Visual Studio 2026 with CUDA 13.3 or newer.
+    runs-on: windows-2022
 
     steps:
       - uses: actions/checkout@v4
@@ -48,9 +51,8 @@ jobs:
         with:
           cuda: '13.2.0'
 
-      # The CUDA installer adds its Visual Studio files only to the versions it
-      # knows, not to Visual Studio 18 on this machine (the same problem as in
-      # the README). So build with Ninja in a Visual Studio developer shell.
+      # Ninja in a Visual Studio developer shell: the build does not depend on
+      # the CUDA files for Visual Studio (see the README).
       - name: Visual Studio developer shell
         if: steps.version.outputs.new == 'true'
         uses: ilammy/msvc-dev-cmd@v1
@@ -66,25 +68,18 @@ jobs:
       - name: Check nvcc
         if: steps.version.outputs.new == 'true'
         shell: pwsh
-        env:
-          CUDAFLAGS: -allow-unsupported-compiler
         run: |
           $nvcc = Join-Path $env:CUDA_PATH 'bin\nvcc.exe'
           & $nvcc --version
           'extern "C" __global__ void k(float* x) { x[threadIdx.x] *= 2.0f; }' | Set-Content check.cu
-          & $nvcc -allow-unsupported-compiler -c check.cu -o check.obj
+          & $nvcc -c check.cu -o check.obj
           if ($LASTEXITCODE -ne 0) { throw "nvcc cannot compile with this MSVC" }
           Remove-Item check.cu, check.obj
 
       - name: Configure
         if: steps.version.outputs.new == 'true'
         # CUDACXX: the CUDA compiler, so CMake does not have to search for it.
-        # CUDAFLAGS: the runner can have a newer MSVC than this CUDA version
-        # lists. CMake also uses it in its own compiler check, where
-        # -DCMAKE_CUDA_FLAGS has no effect. The code uses only simple CUDA.
         shell: pwsh
-        env:
-          CUDAFLAGS: -allow-unsupported-compiler
         run: |
           $env:CUDACXX = Join-Path $env:CUDA_PATH 'bin\nvcc.exe'
           cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release `
@@ -92,8 +87,6 @@ jobs:
 
       - name: Build
         if: steps.version.outputs.new == 'true'
-        env:
-          CUDAFLAGS: -allow-unsupported-compiler
         run: cmake --build build-release --config Release
 
       - name: Test
@@ -104,6 +97,23 @@ jobs:
         if: steps.version.outputs.new == 'true'
         run: cpack --config build-release/CPackConfig.cmake -C Release -B dist
 
+      - name: Make the installer
+        if: steps.version.outputs.new == 'true'
+        shell: pwsh
+        run: |
+          cmake --install build-release --prefix stage
+          choco install innosetup --no-progress -y
+          # ISCC.exe: the folder depends on the Inno Setup version and on a
+          # per-user or a system install, so search for it.
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*", "$env:ProgramFiles\Inno Setup*",
+            "$env:LOCALAPPDATA\Programs\Inno Setup*" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found after the Inno Setup install" }
+          & $iscc.FullName `
+            "/DAppVersion=${{ steps.version.outputs.version }}" /DStageDir=..\..\stage `
+            packaging\windows\kairos.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
       - name: Publish the release
         if: steps.version.outputs.new == 'true'
         shell: pwsh
@@ -111,5 +121,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = "${{ steps.version.outputs.version }}"
-          gh release create "v$v" (Get-ChildItem dist\*.zip).FullName `
+          $files = (Get-ChildItem dist\*.zip, dist\*-setup.exe).FullName
+          gh release create "v$v" $files `
             --target "${{ github.sha }}" --title "Kairos $v" --generate-notes
