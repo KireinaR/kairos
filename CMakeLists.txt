@@ -94,6 +94,9 @@ if(KAIROS_WITH_NVML)
         src/tools/cmd_sweep.cpp
         src/tools/cmd_calibrate.cpp
     )
+    if(WIN32)
+        target_sources(kairos PRIVATE packaging/windows/kairos.rc)  # the program icon
+    endif()
     target_link_libraries(kairos PRIVATE kairos_cli kairos_core kairos_gpu_nvml kairos_load)
     target_compile_definitions(kairos PRIVATE KAIROS_VERSION="${PROJECT_VERSION}")
 endif()

@@ -36,6 +36,8 @@ OutputBaseFilename=kairos-{#AppVersion}-windows-x64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=kairos.ico
+UninstallDisplayIcon={app}\kairos.ico
 UninstallDisplayName=Kairos {#AppVersion}
 
 [Tasks]
@@ -46,6 +48,8 @@ Name: "addtopath"; Description: "Add Kairos to the system PATH (to run ""kairos"
 ; of the zip package (this installer does their work).
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; \
   Excludes: "install.cmd,install.ps1,uninstall.ps1"
+
+Source: "kairos.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [UninstallRun]
 ; A locked clock is reset first, so it does not stay after Kairos is gone.

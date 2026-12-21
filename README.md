@@ -1,8 +1,13 @@
 <div align="center">
 
-# Kairos
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/kairos-wordmark-white.svg">
+  <img src="assets/kairos-wordmark-black.svg" alt="Kairos" width="560">
+</picture>
 
-**Phase-aware GPU clock control for local LLM inference on NVIDIA GPUs.**
+<br><br>
+
+**Kairos: Phase-aware GPU clock control for local LLM inference on NVIDIA GPUs.**
 
 [![CI](https://github.com/KireinaR/kairos/actions/workflows/ci.yml/badge.svg)](https://github.com/KireinaR/kairos/actions/workflows/ci.yml)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
@@ -514,8 +519,11 @@ src/
   platform/        Operating system: owner lock, state file, shutdown
   common/          Error codes, logging and console colours
   tools/           The kairos program: command line, output, one file per command
+assets/            The logo and the wordmark: SVG (vector) and high-res PNG, white and black;
+                   the app icon
 examples/          A C program that uses the API
 integrations/      The llama.cpp patch and its instructions
+packaging/         The Windows installer (Inno Setup), the zip scripts and the icon
 tests/             Unit tests and the simulated GPU
 results/           Measured results: a JSON data file and a report for each test
 ```
