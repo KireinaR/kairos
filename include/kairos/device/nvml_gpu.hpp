@@ -20,6 +20,8 @@ public:
     std::optional<double> power_instant_watts() override;
     std::optional<std::uint64_t> energy_mj() override;
     std::optional<int> temperature_c() override;
+    std::optional<std::vector<GpuProcess>> processes() override;
+    std::optional<int> utilization_pct() override;
     void lock_clocks(int mhz) override;
     void reset_clocks() override;
     int max_clock_mhz() override;

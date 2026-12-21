@@ -1,6 +1,7 @@
 #pragma once
 #include "kairos/device/gpu.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
@@ -26,6 +27,9 @@ public:
     int energy_reads = 0;
     int scripted_idle_mhz = 0;
     int scripted_sm_mhz = 0;
+    std::optional<std::vector<GpuProcess>> scripted_processes;  // empty: not reported
+    std::vector<int> scripted_utilization;  // one value per read, the last one repeats
+    std::size_t utilization_reads = 0;
 
     std::string name() override { return "FakeGpu"; }
     std::string bus_id() override { return scripted_bus_id; }
@@ -42,6 +46,12 @@ public:
         return scripted_energy_mj;
     }
     std::optional<int> temperature_c() override { return scripted_temp_c; }
+    std::optional<std::vector<GpuProcess>> processes() override { return scripted_processes; }
+    std::optional<int> utilization_pct() override {
+        if (scripted_utilization.empty()) return std::nullopt;
+        const std::size_t i = std::min(utilization_reads++, scripted_utilization.size() - 1);
+        return scripted_utilization[i];
+    }
 
     void lock_clocks(int mhz) override {
         if(fail_next_lock) {

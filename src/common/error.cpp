@@ -33,6 +33,7 @@ const std::vector<CodeInfo>& code_table() {
         {Code::WarmupUnstable, true, "The GPU temperature did not become stable during the warm-up"},
         {Code::ProcessStart, false, "Cannot start the program to measure (kairos bench run)"},
         {Code::BenchOutput, false, "Cannot read the results in the output of llama-bench"},
+        {Code::GpuBusy, true, "Other work uses the GPU, so measurements can be wrong"},
 
         {Code::DecodeLockFailed, true, "The clock controller could not lock the decode clock"},
         {Code::ControlResetFailed, true, "The clock controller could not reset the clock"},

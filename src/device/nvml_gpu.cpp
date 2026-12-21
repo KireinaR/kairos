@@ -190,6 +190,63 @@ std::optional<int> NvmlGpu::temperature_c() {
     return static_cast<int>(t);
 }
 
+namespace {
+
+// One NVML process list. Returns false if NVML does not support it.
+template <typename Fn>
+bool add_processes(Fn list, nvmlDevice_t dev, bool graphics, std::vector<GpuProcess>& out) {
+    std::vector<nvmlProcessInfo_t> infos(16);
+    for (int tries = 0; tries < 4; ++tries) {
+        unsigned int count = static_cast<unsigned int>(infos.size());
+        const nvmlReturn_t r = list(dev, &count, infos.data());
+        if (r == NVML_ERROR_INSUFFICIENT_SIZE) {
+            infos.resize(count + 16);  // more programs started: try again
+            continue;
+        }
+        if (r != NVML_SUCCESS) return false;
+        for (unsigned int i = 0; i < count; ++i) {
+            GpuProcess p;
+            p.pid = static_cast<long>(infos[i].pid);
+            p.graphics = graphics;
+            char name[256] = {};
+            if (nvmlSystemGetProcessName(infos[i].pid, name, sizeof(name)) == NVML_SUCCESS) {
+                p.name = name;
+                // Only the file name: "C:\...\chrome.exe" becomes "chrome.exe".
+                const auto slash = p.name.find_last_of("/\\");
+                if (slash != std::string::npos) p.name = p.name.substr(slash + 1);
+            }
+            out.push_back(std::move(p));
+        }
+        return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+std::optional<std::vector<GpuProcess>> NvmlGpu::processes() {
+    std::vector<GpuProcess> out;
+    const bool compute = add_processes(
+        [](nvmlDevice_t d, unsigned int* n, nvmlProcessInfo_t* p) { return nvmlDeviceGetComputeRunningProcesses(d, n, p); },
+        dev_, false, out);
+    const bool graphics = add_processes(
+        [](nvmlDevice_t d, unsigned int* n, nvmlProcessInfo_t* p) { return nvmlDeviceGetGraphicsRunningProcesses(d, n, p); },
+        dev_, true, out);
+    if (!compute && !graphics) return std::nullopt;
+    return out;
+}
+
+std::optional<int> NvmlGpu::utilization_pct() {
+    nvmlUtilization_t u{};
+    if (nvmlDeviceGetUtilizationRates(dev_, &u) != NVML_SUCCESS) return std::nullopt;
+    // The video engines have their own counters: video playback and video
+    // calls use them, often with the main counter near 0 %.
+    unsigned int busy = u.gpu, video = 0, period = 0;
+    if (nvmlDeviceGetDecoderUtilization(dev_, &video, &period) == NVML_SUCCESS) busy = std::max(busy, video);
+    if (nvmlDeviceGetEncoderUtilization(dev_, &video, &period) == NVML_SUCCESS) busy = std::max(busy, video);
+    return static_cast<int>(busy);
+}
+
 int NvmlGpu::sm_clock_mhz() {
     unsigned int mhz = 0;
     check(nvmlDeviceGetClockInfo(dev_, NVML_CLOCK_SM, &mhz), Code::GpuQuery,

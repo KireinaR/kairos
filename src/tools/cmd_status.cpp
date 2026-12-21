@@ -2,6 +2,7 @@
 #include "output.hpp"
 
 #include "kairos/dvfs/calibration.hpp"
+#include "kairos/profiler/quiet.hpp"
 
 namespace kairos::tools {
 
@@ -43,6 +44,19 @@ int cmd_status(kairos::NvmlGpu& gpu) {
                                 cal->time.substr(0, 10) + ")"});
     }
 
+    // How busy the GPU is: other work changes what a sweep or a calibration
+    // measures. Green: quiet. Yellow: some work. Red: too much to measure.
+    const auto quiet = kairos::check_quiet(gpu, {kairos::current_pid()}, std::chrono::milliseconds(500));
+    const auto level = kairos::busy_level(quiet);
+    const std::string pct = quiet.busy_pct ? fixed(*quiet.busy_pct, 0) + " %" : std::string("not reported");
+    box.separator();
+    if (level == kairos::BusyLevel::Quiet) {
+        box.span({"Busy", pct + ", quiet", term::green()});
+    } else {
+        box.span({"Busy", pct, level == kairos::BusyLevel::High ? term::red() : term::yellow()});
+        box.span({"Programs", kairos::describe_others(quiet)});
+    }
+
     kairos::StateFile state(kairos::default_state_dir(), gpu.bus_id());
 
     // Try the owner lock for a moment to see if another Kairos runs.
@@ -70,6 +84,13 @@ int cmd_status(kairos::NvmlGpu& gpu) {
 
     std::cout << "\n";
     box.print();
+
+    if (level != kairos::BusyLevel::Quiet)
+        warn("status", Code::GpuBusy,
+             level == kairos::BusyLevel::High ? "the GPU is busy with other work (" + pct + ")"
+                                              : "the GPU has some other work (" + pct + ")",
+             "another program uses the GPU, for example a video, a game or a video call",
+             "close the programs before \"kairos bench\" or a calibration");
     return kOk;
 }
 }  // namespace kairos::tools

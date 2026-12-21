@@ -38,6 +38,7 @@ enum class Code : int {
     WarmupUnstable = 405,  // warning
     ProcessStart = 406,
     BenchOutput = 407,
+    GpuBusy = 408,  // warning
 
     DecodeLockFailed = 501,    // warning
     ControlResetFailed = 502,  // warning
