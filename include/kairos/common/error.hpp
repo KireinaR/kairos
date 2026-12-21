@@ -37,6 +37,7 @@ enum class Code : int {
     EnergyBackwards = 404,
     WarmupUnstable = 405,  // warning
     ProcessStart = 406,
+    BenchOutput = 407,
 
     DecodeLockFailed = 501,    // warning
     ControlResetFailed = 502,  // warning

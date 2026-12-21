@@ -242,6 +242,7 @@ error[KRS-204]: cannot lock the SM clock to 900 MHz
 | KRS-404 | The energy counter went backwards (the driver restarted) |
 | KRS-405 | Warning: the GPU temperature did not become stable during the warm-up |
 | KRS-406 | Cannot start the program to measure (`kairos bench run`) |
+| KRS-407 | Cannot read the results in the output of llama-bench |
 | **Clock controller** | |
 | KRS-501 | Warning: the clock controller could not lock the decode clock |
 | KRS-502 | Warning: the clock controller could not reset the clock |
