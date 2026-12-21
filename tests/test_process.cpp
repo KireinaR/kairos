@@ -50,3 +50,38 @@ TEST_CASE("process: no program is an error") {
         CHECK(e.code() == kairos::Code::ProcessStart);
     }
 }
+
+TEST_CASE("process: output can be captured") {
+#ifdef _WIN32
+    ChildProcess p({"cmd", "/c", "echo out-text & echo err-text 1>&2"}, kairos::Output::Capture);
+#else
+    ChildProcess p({"sh", "-c", "echo out-text; echo err-text 1>&2"}, kairos::Output::Capture);
+#endif
+    CHECK(wait_for(p) == 0);
+    CHECK(p.out().find("out-text") != std::string::npos);
+    CHECK(p.out().find("err-text") == std::string::npos);
+    CHECK(p.err().find("err-text") != std::string::npos);
+}
+
+TEST_CASE("process: a large output does not block the program") {
+    // More than a pipe buffer (64 KiB): this hangs if nobody reads the pipe.
+#ifdef _WIN32
+    ChildProcess p({"cmd", "/c", "for /L %i in (1,1,20000) do @echo line-%i"}, kairos::Output::Capture);
+#else
+    ChildProcess p({"sh", "-c", "i=0; while [ $i -lt 20000 ]; do echo line-$i; i=$((i+1)); done"},
+                   kairos::Output::Capture);
+#endif
+    CHECK(wait_for(p) == 0);
+    CHECK(p.out().size() > 100000);
+    CHECK(p.out().find("line-19999") != std::string::npos);
+}
+
+TEST_CASE("process: nothing is captured with the console") {
+#ifdef _WIN32
+    ChildProcess p({"cmd", "/c", "exit 0"});
+#else
+    ChildProcess p({"sh", "-c", "exit 0"});
+#endif
+    CHECK(wait_for(p) == 0);
+    CHECK(p.out().empty());
+}
