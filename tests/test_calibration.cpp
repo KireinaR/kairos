@@ -92,3 +92,36 @@ TEST_CASE("calibration: one file per GPU and model, with the model inside") {
     CHECK(rb->decode_mhz == 1402);
     CHECK(rb->model == big);
 }
+
+TEST_CASE("calibration: every model of one GPU is listed, other GPUs are not") {
+    CalDir dir;
+    const std::string d = dir.path.string(), uuid = "GPU-aaaa";
+    Calibration any; any.gpu_uuid = uuid; any.driver = "621.47"; any.decode_mhz = 1125;
+    Calibration a = any; a.model = "qwen2 3B Q4_K - Medium"; a.decode_mhz = 1402;
+    Calibration b = any; b.model = "qwen2 1.5B Q4_K - Medium"; b.decode_mhz = 1575;
+    Calibration other = any; other.gpu_uuid = "GPU-aaaab"; other.decode_mhz = 900;  // id starts the same
+    write_calibration(calibration_path(d, uuid), any);
+    write_calibration(calibration_path(d, uuid, a.model), a);
+    write_calibration(calibration_path(d, uuid, b.model), b);
+    write_calibration(calibration_path(d, other.gpu_uuid), other);
+
+    const auto all = read_calibrations(d, uuid);
+    REQUIRE(all.size() == 3);
+    CHECK(all[0].model.empty());  // sorted by model: "any model" first
+    CHECK(all[1].decode_mhz == 1575);
+    CHECK(all[2].decode_mhz == 1402);
+}
+
+TEST_CASE("calibration: a model uses its own, else the one for any model") {
+    CalDir dir;
+    const std::string d = dir.path.string(), uuid = "GPU-bbbb";
+    Calibration any; any.gpu_uuid = uuid; any.driver = "621.47"; any.decode_mhz = 1125;
+    Calibration a = any; a.model = "qwen2 3B Q4_K - Medium"; a.decode_mhz = 1402;
+    CHECK_FALSE(find_calibration(d, uuid, a.model));  // nothing yet
+    write_calibration(calibration_path(d, uuid, a.model), a);
+    CHECK(find_calibration(d, uuid, a.model)->decode_mhz == 1402);
+    CHECK_FALSE(find_calibration(d, uuid, "llama 8B Q4_0"));  // no own, no "any model"
+    write_calibration(calibration_path(d, uuid), any);
+    CHECK(find_calibration(d, uuid, "llama 8B Q4_0")->decode_mhz == 1125);
+    CHECK(find_calibration(d, uuid, "")->decode_mhz == 1125);
+}

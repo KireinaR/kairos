@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
 #include <map>
 
 namespace fs = std::filesystem;
@@ -84,6 +85,29 @@ std::optional<Calibration> read_calibration(const std::string& path) {
         return std::nullopt;
     }
     return c;
+}
+
+std::vector<Calibration> read_calibrations(const std::string& dir, const std::string& gpu_uuid) {
+    std::vector<Calibration> out;
+    const std::string prefix = "calibration-" + safe_name(gpu_uuid);
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        const std::string name = e.path().filename().string();
+        // calibration-<uuid>.txt or calibration-<uuid>-<model>.txt
+        if (name.rfind(prefix, 0) != 0 || e.path().extension() != ".txt") continue;
+        const std::string rest = name.substr(prefix.size());
+        if (rest != ".txt" && rest[0] != '-') continue;  // another GPU whose id starts the same
+        if (auto c = read_calibration(e.path().string())) out.push_back(*c);
+    }
+    std::sort(out.begin(), out.end(), [](const Calibration& a, const Calibration& b) { return a.model < b.model; });
+    return out;
+}
+
+std::optional<Calibration> find_calibration(const std::string& dir, const std::string& gpu_uuid,
+                                            const std::string& model) {
+    if (!model.empty())
+        if (auto c = read_calibration(calibration_path(dir, gpu_uuid, model))) return c;
+    return read_calibration(calibration_path(dir, gpu_uuid));
 }
 
 bool calibration_matches(const Calibration& c, const std::string& gpu_uuid,

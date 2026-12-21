@@ -27,21 +27,24 @@ int cmd_status(kairos::NvmlGpu& gpu) {
                                          : std::to_string(supported.size()) + " clocks"});
     klog::info("status", "read", {{"sm_mhz", clock}, {"watts", watts}});
 
-    // The decode clock, if a sweep measured one for this GPU and driver.
+    // The decode clock of each calibrated model on this GPU.
     const std::string uuid = gpu.uuid();
-    const auto cal = kairos::read_calibration(kairos::calibration_path(kairos::default_data_dir(), uuid));
+    const std::string driver = gpu.driver_version();
+    const auto cals = kairos::read_calibrations(kairos::default_data_dir(), uuid);
     box.separator();
-    if (!cal) {
+    if (cals.empty())
         box.span({"Decode", "not calibrated: run \"kairos calibrate -- llama-bench ...\" as administrator",
                   term::dim()});
-    } else if (!kairos::calibration_matches(*cal, uuid, gpu.driver_version())) {
-        box.span({"Decode", "the calibration is for driver " + cal->driver + ": run \"kairos calibrate\" again",
-                  term::yellow()});
-    } else {
-        box.span({"Decode", std::to_string(cal->decode_mhz) + " MHz (" + fixed(cal->energy_pct, 1) +
-                                " % energy, " + (cal->time_pct >= 0 ? "+" : "") + fixed(cal->time_pct, 1) +
-                                " % time, measured " +
-                                cal->time.substr(0, 10) + ")"});
+    for (std::size_t i = 0; i < cals.size(); ++i) {
+        const auto& c = cals[i];
+        const std::string label = i == 0 ? "Decode" : "";
+        const std::string model = c.model.empty() ? "any model" : c.model;
+        if (!kairos::calibration_matches(c, uuid, driver)) {
+            box.span({label, model + ": for driver " + c.driver + ", calibrate again", term::yellow()});
+            continue;
+        }
+        box.span({label, std::to_string(c.decode_mhz) + " MHz  " + model + "  (" + fixed(c.energy_pct, 1) +
+                             " % energy, " + (c.time_pct >= 0 ? "+" : "") + fixed(c.time_pct, 1) + " % time)"});
     }
 
     // How busy the GPU is: other work changes what a sweep or a calibration

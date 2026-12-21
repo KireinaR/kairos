@@ -6,6 +6,7 @@
 // 1575 MHz and Qwen2.5 3B 1402 MHz.
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace kairos {
 
@@ -35,6 +36,15 @@ void write_calibration(const std::string& path, const Calibration& c);
 
 // The calibration, or nothing if there is no file or it is not valid.
 std::optional<Calibration> read_calibration(const std::string& path);
+
+// Every calibration of one GPU in dir (each model, and the one for any model),
+// sorted by model. Damaged files are left out.
+std::vector<Calibration> read_calibrations(const std::string& dir, const std::string& gpu_uuid);
+
+// The calibration to use for a model: its own if there is one, else the one
+// for any model (Kairos 0.1). Nothing if neither exists.
+std::optional<Calibration> find_calibration(const std::string& dir, const std::string& gpu_uuid,
+                                            const std::string& model);
 
 // True if c was measured on this GPU with this driver. A new driver can
 // change the clocks and the power, so Kairos does not use an old calibration.

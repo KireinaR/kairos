@@ -78,7 +78,9 @@ struct kairos_handle {
 
 extern "C" {
 
-kairos_status kairos_open(int gpu_index, kairos_t** out) {
+kairos_status kairos_open(int gpu_index, kairos_t** out) { return kairos_open_model(gpu_index, nullptr, out); }
+
+kairos_status kairos_open_model(int gpu_index, const char* model_desc, kairos_t** out) {
     if (!out) return KAIROS_ERROR;
     *out = nullptr;
     g_last_error.clear();
@@ -112,18 +114,20 @@ kairos_status kairos_open(int gpu_index, kairos_t** out) {
                                {"pid", old->pid}, {"mhz", old->mhz}});
         }
 
-        // The decode clock comes from a calibration of this GPU and driver only.
+        // The decode clock comes from a calibration of this GPU and driver
+        // only: the model's own, else the one for any model.
         kairos::Policy policy;
         kairos_status status = KAIROS_NOT_CALIBRATED;
         const std::string uuid = k->gpu->uuid();
-        const auto cal = kairos::read_calibration(
-            kairos::calibration_path(kairos::default_data_dir(), uuid));
+        const std::string model = model_desc ? model_desc : "";
+        const auto cal = kairos::find_calibration(kairos::default_data_dir(), uuid, model);
         if (cal && kairos::calibration_matches(*cal, uuid, k->gpu->driver_version())) {
             policy.decode_mhz = cal->decode_mhz;
             status = KAIROS_OK;
         }
-        kairos::log::info("api", "opened", {{"gpu", gpu_index}, {"decode_mhz", policy.decode_mhz},
-                                            {"calibrated", status == KAIROS_OK}});
+        kairos::log::info("api", "opened", {{"gpu", gpu_index}, {"model", model},
+                                            {"calibration", cal ? (cal->model.empty() ? "any model" : cal->model) : ""},
+                                            {"decode_mhz", policy.decode_mhz}, {"calibrated", status == KAIROS_OK}});
 
         k->recording = std::make_unique<RecordingGpu>(*k->gpu, *k->state);
         k->control = std::make_unique<kairos::ClockController>(*k->recording, policy);

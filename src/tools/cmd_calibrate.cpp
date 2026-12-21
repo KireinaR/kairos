@@ -57,6 +57,7 @@ struct Run {
     double seconds = 0;
     double mean_mhz = 0;   // the real SM clock during the run
     double busy_peak = -1; // the GPU use just before the run, -1 if not known
+    std::string model;     // llama-bench's model_type, e.g. "qwen2 1.5B Q4_K - Medium"
 };
 
 // The child must not start its own Kairos: Kairos holds the GPU.
@@ -133,13 +134,15 @@ bool run_once(kairos::NvmlGpu& gpu, kairos::StateFile& state, const std::vector<
                     why.empty() ? "it wrote no error message" : why,
                     "run the llama-bench command alone to see the full output");
     }
-    const auto speed = kairos::decode_speed(kairos::parse_llama_bench_json(child.out()));
+    const auto tests = kairos::parse_llama_bench_json(child.out());
+    const auto speed = kairos::decode_speed(tests);
     if (!speed)
         throw Error(Code::BenchOutput, "the llama-bench results have no decode test",
                     "a decode test only generates tokens: -p 0 and -n with more than 0",
                     "use -p 0 -n 256 in the llama-bench command");
 
     out.speed = *speed;
+    out.model = kairos::decode_model(tests);
     out.joules = e.joules;
     out.seconds = e.seconds;
     out.mean_mhz = clock_n ? clock_sum / clock_n : 0.0;
@@ -238,6 +241,7 @@ std::string save_json(kairos::NvmlGpu& gpu, const std::vector<std::string>& cmd,
       << "  \"gpu_uuid\": " << json_quote(gpu.uuid()) << ",\n"
       << "  \"driver\": " << json_quote(gpu.driver_version()) << ",\n"
       << "  \"command\": " << json_quote(command) << ",\n"
+      << "  \"model\": " << json_quote(runs.empty() ? "" : runs.front().model) << ",\n"
       << "  \"max_slowdown_pct\": " << a.max_slowdown_pct << ",\n"
       << "  \"repeats\": " << kRepeats << ",\n"
       << "  \"energy\": \"full process, energy counter, not aligned\",\n"
@@ -359,6 +363,17 @@ int cmd_calibrate(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner,
     }
 
     // 4. Choose and save.
+    // The model, from llama-bench. All runs must be of the same model: the
+    // calibration is saved for it.
+    const std::string model = runs.front().model;
+    for (const auto& r : runs)
+        if (r.model != model)
+            throw Error(Code::BenchOutput, "the runs are of different models",
+                        "\"" + model + "\" and \"" + r.model + "\"",
+                        "use one model (one -m) in the llama-bench command");
+    std::cout << "\n";
+    row("Model", model.empty() ? "not given by llama-bench" : model);
+
     const auto groups = group(runs);
     choice = kairos::choose_decode(groups, a.max_slowdown_pct);
     print_table(groups, choice ? choice->mhz : 0);
@@ -384,18 +399,24 @@ int cmd_calibrate(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner,
     // The calibration stores time: tokens/s 2 % lower is time 2.04 % higher.
     cal.time_pct = (1.0 / (1.0 + choice->speed_pct / 100.0) - 1.0) * 100.0;
     cal.gpu_uuid = gpu.uuid();
+    cal.model = model;
     cal.driver = gpu.driver_version();
     cal.time = time;
     cal.source = ec ? path : full;
-    const std::string cal_path = kairos::calibration_path(kairos::default_data_dir(), cal.gpu_uuid);
+    const std::string cal_path =
+        kairos::calibration_path(kairos::default_data_dir(), cal.gpu_uuid, cal.model);
     kairos::write_calibration(cal_path, cal);
-    klog::info("calibrate", "chosen", {{"mhz", choice->mhz}, {"speed_pct", choice->speed_pct},
+    klog::info("calibrate", "chosen", {{"model", model}, {"mhz", choice->mhz}, {"speed_pct", choice->speed_pct},
                                        {"energy_pct", choice->energy_pct}, {"path", cal_path}});
 
     row("Decode", std::to_string(choice->mhz) + " MHz: " + fixed(choice->energy_pct, 1) + " % energy, " +
                       fixed(choice->speed_pct, 1) + " % speed (limit -" + std::to_string(a.max_slowdown_pct) +
                       " %)", term::green());
-    row("", "Saved as the decode clock for this GPU and driver: " + cal_path, term::dim());
+    if (model.empty())
+        warn("calibrate", Code::BenchOutput, "llama-bench gave no model name",
+             "the calibration is saved for any model on this GPU",
+             "use a llama-bench that writes model_type in its JSON");
+    row("", "Saved as the decode clock for this GPU, driver and model: " + cal_path, term::dim());
     return kOk;
 }
 

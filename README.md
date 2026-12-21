@@ -157,7 +157,8 @@ compiler. Kairos needs root to lock the clock, so use `sudo`.
 1. Install Kairos (see [Install](#install)), or build it (see [Build](#build)).
 2. Apply the patch to llama.cpp b13551 and build llama.cpp with Kairos. See
    [`integrations/llama.cpp/README.md`](integrations/llama.cpp/README.md).
-3. Calibrate once, as administrator, with no other program on the GPU:
+3. Calibrate once for each model, as administrator, with no other program on
+   the GPU:
 
    ```powershell
    kairos calibrate -- llama-bench -m model.gguf -ngl 99 -p 0 -n 256 -r 3
@@ -170,7 +171,8 @@ compiler. Kairos needs root to lock the clock, so use `sudo`.
    llama-server -m model.gguf -ngl 99
    ```
 
-Prefill runs at the driver default clock. Decode runs at the calibrated clock.
+Prefill runs at the driver default clock. Decode runs at the clock calibrated
+for the model that llama.cpp loads.
 When llama.cpp stops, Kairos resets the clock. `kairos status` in a different
 window shows the locked clock and the owner process. Calibrate again after a
 driver update.
@@ -342,13 +344,20 @@ Kairos runs the command at the driver default and at a spread of locked
 clocks, 3 times each, then at more clocks near the limit. It selects the clock
 with the lowest energy that is at most 5 % slower in decode (`--max-slowdown`
 changes the limit), if the saving is larger than the spread between runs.
-Kairos saves the clock for this GPU and driver, and the runs in a
-`kairos-calibrate-<time>.json` file in the current folder:
+Kairos saves the clock for this GPU, driver and model, and the runs in a
+`kairos-calibrate-<time>.json` file in the current folder. The model is the
+name that llama-bench gives it (`model_type`), for example
+`qwen2 1.5B Q4_K - Medium`. Each model has its own best clock: calibrate each
+model that you use.
 
-| Platform | Calibration file |
-|----------|------------------|
-| Windows  | `%ProgramData%\kairos\calibration-<GPU UUID>.txt` |
-| Linux    | `/var/lib/kairos/calibration-<GPU UUID>.txt` |
+| Platform | Calibration files |
+|----------|-------------------|
+| Windows  | `%ProgramData%\kairos\calibration-<GPU UUID>-<model>.txt` |
+| Linux    | `/var/lib/kairos/calibration-<GPU UUID>-<model>.txt` |
+
+In llama.cpp, Kairos uses the calibration of the loaded model. If that model
+has none, Kairos uses a calibration for any model (a file without
+`-<model>`, from Kairos 0.1), and without that, it does not change the clock.
 
 Kairos stops if the GPU is busy with other work (a video, a game, a video
 call): such work changes the results. Add `--force` to continue.
@@ -356,7 +365,7 @@ call): such work changes the results. Add `--force` to continue.
 Do not use `kairos bench sweep` to select the decode clock. Its synthetic
 memory kernel is less sensitive to the clock than real decode.
 
-`kairos status` shows the decode clock. After a driver update, run the calibration
+`kairos status` shows the decode clock of each model. After a driver update, run the calibration
 again: Kairos does not use a calibration from a different driver.
 
 ## Errors

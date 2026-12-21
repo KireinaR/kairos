@@ -39,7 +39,7 @@ typedef struct kairos_handle kairos_t;
 
 typedef enum kairos_status {
     KAIROS_OK = 0,              /* ready, with a calibrated decode clock         */
-    KAIROS_NOT_CALIBRATED = 1, /* ready, but decode keeps the driver default: run "kairos bench sweep memory" */
+    KAIROS_NOT_CALIBRATED = 1, /* ready, but decode keeps the driver default: run "kairos calibrate" */
     KAIROS_BUSY = 2,           /* another Kairos process controls this GPU      */
     KAIROS_ERROR = 3           /* see kairos_last_error()                       */
 } kairos_status;
@@ -49,6 +49,12 @@ typedef enum kairos_status {
  * On KAIROS_OK and KAIROS_NOT_CALIBRATED, *out is a valid handle.
  * On KAIROS_BUSY and KAIROS_ERROR, *out is NULL. */
 KAIROS_API kairos_status kairos_open(int gpu_index, kairos_t** out);
+
+/* As kairos_open(), for one model: uses the calibration of this model, else
+ * the one for any model. model is how llama.cpp describes it, the text of
+ * llama_model_desc() and of "model_type" in llama-bench, for example
+ * "qwen2 1.5B Q4_K - Medium". NULL or "" is the same as kairos_open(). */
+KAIROS_API kairos_status kairos_open_model(int gpu_index, const char* model, kairos_t** out);
 
 /* Call before each batch. n_tokens is the number of tokens in the batch. */
 KAIROS_API void kairos_on_batch(kairos_t* k, int n_tokens);

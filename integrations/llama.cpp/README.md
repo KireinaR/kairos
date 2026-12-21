@@ -18,10 +18,18 @@ patch can fail to apply.
 
 ## Requirements
 
-- Kairos is built: `kairos_api.dll` (Windows) or `libkairos_api.so` (Linux)
-  is in the Kairos `build` folder.
-- A calibration for this GPU and driver: run `kairos bench sweep memory` as
-  an administrator. Without a calibration, Kairos does not change the clock.
+- Kairos is installed (Windows setup), or built: `kairos_api.dll` (Windows)
+  or `libkairos_api.so` (Linux) is in the Kairos `build` folder.
+- A calibration for each model on this GPU and driver. Run as an
+  administrator, once for each model:
+
+  ```
+  kairos calibrate -- llama-bench -m <model.gguf> -ngl 99 -p 0 -n 256 -r 3
+  ```
+
+  Kairos uses the calibration of the model that llama.cpp loads. Without a
+  calibration for that model, Kairos uses a calibration for any model (from
+  Kairos 0.1), and without that, it does not change the clock.
 
 ## Apply the patch
 
@@ -36,16 +44,20 @@ git apply <kairos>/integrations/llama.cpp/kairos-b13551.patch
 On Windows (from the llama.cpp folder):
 
 ```
-cmake -S . -B build -G "Visual Studio 18 2026" -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=native -DLLAMA_KAIROS=ON -DKAIROS_DIR=C:/Users/<you>/Documents/kairos -DLLAMA_BUILD_TESTS=OFF
+cmake -S . -B build -G "Visual Studio 18 2026" -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=native -DLLAMA_KAIROS=ON -DKAIROS_DIR="C:/Program Files/Kairos" -DLLAMA_BUILD_TESTS=OFF
 cmake --build build --config Release --target llama-bench llama-cli
-copy <kairos>\build\Release\kairos_api.dll build\bin\Release\
 ```
+
+`KAIROS_DIR` is the Kairos install folder, or the Kairos repository if you
+built Kairos yourself.
 
 `CMAKE_CUDA_ARCHITECTURES=native` builds the CUDA code only for the GPU in
 this computer. This makes the build faster and smaller.
 
-`kairos_api.dll` must be in the same folder as the llama.cpp programs, or in
-a folder in `PATH`.
+`kairos_api.dll` must be in a folder in `PATH`, or in the same folder as the
+llama.cpp programs. The installer adds the Kairos `bin` folder to `PATH`. If
+you built Kairos yourself, copy `kairos_api.dll` from its `build\Release`
+folder to `build\bin\Release`.
 
 ## Use
 
@@ -62,7 +74,7 @@ $env:KAIROS = "1"
 At the start, llama.cpp shows:
 
 ```
-kairos: on, decode clock 1125 MHz
+kairos: on for qwen2 3B Q4_K - Medium, decode clock 1402 MHz
 ```
 
 Without Kairos:

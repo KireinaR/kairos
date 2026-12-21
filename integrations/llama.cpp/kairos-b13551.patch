@@ -1,5 +1,5 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 1638cd8db..877aa1fa6 100644
+index 1638cd8db..2070f1637 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -73,6 +73,18 @@ target_compile_features   (llama PRIVATE cxx_std_17) # don't bump
@@ -22,10 +22,10 @@ index 1638cd8db..877aa1fa6 100644
      set_target_properties(llama PROPERTIES POSITION_INDEPENDENT_CODE ON)
      target_compile_definitions(llama PRIVATE LLAMA_BUILD)
 diff --git a/src/llama-context.cpp b/src/llama-context.cpp
-index decad096d..ab262e6b5 100644
+index decad096d..07b579fa2 100644
 --- a/src/llama-context.cpp
 +++ b/src/llama-context.cpp
-@@ -23,6 +23,51 @@
+@@ -23,6 +23,54 @@
  #include <string>
  #include <unordered_map>
  
@@ -34,7 +34,8 @@ index decad096d..ab262e6b5 100644
 +// Before each decode batch, Kairos sets the SM clock: the driver default for
 +// prefill (many tokens), a lower calibrated clock for decode (few tokens).
 +// Active only with the environment variable KAIROS=1. KAIROS_GPU selects the
-+// GPU (default 0). One Kairos instance for the whole process.
++// GPU (default 0). One Kairos instance for the whole process. Kairos uses the
++// calibration of the model (llama_model_desc), made by "kairos calibrate".
 +#include "kairos/kairos.h"
 +
 +#include <cstdlib>
@@ -44,18 +45,20 @@ index decad096d..ab262e6b5 100644
 +
 +std::mutex g_kairos_mutex;  // a Kairos handle is not thread-safe
 +
-+kairos_t * kairos_instance() {
++kairos_t * kairos_instance(const llama_model & model) {
 +    static kairos_t * k = nullptr;
 +    static std::once_flag once;
-+    std::call_once(once, [] {
++    std::call_once(once, [&model] {
 +        const char * on = std::getenv("KAIROS");
 +        if (on == nullptr || std::string(on) != "1") {
 +            return;
 +        }
 +        const char * gpu = std::getenv("KAIROS_GPU");
-+        const kairos_status s = kairos_open(gpu ? std::atoi(gpu) : 0, &k);
++        char desc[256] = {};
++        llama_model_desc(&model, desc, sizeof(desc));
++        const kairos_status s = kairos_open_model(gpu ? std::atoi(gpu) : 0, desc, &k);
 +        if (s == KAIROS_OK || s == KAIROS_NOT_CALIBRATED) {
-+            LLAMA_LOG_INFO("kairos: on, decode clock %d MHz%s\n", kairos_decode_mhz(k),
++            LLAMA_LOG_INFO("kairos: on for %s, decode clock %d MHz%s\n", desc, kairos_decode_mhz(k),
 +                    s == KAIROS_NOT_CALIBRATED ? " (not calibrated: the clock is not changed)" : "");
 +            // At a normal exit: reset the clock and release the GPU.
 +            std::atexit([] {
@@ -77,12 +80,12 @@ index decad096d..ab262e6b5 100644
  //
  // llama_context
  //
-@@ -2480,6 +2525,13 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
+@@ -2480,6 +2528,13 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
          return -1;
      }
  
 +#ifdef LLAMA_KAIROS
-+    if (kairos_t * k = kairos_instance()) {
++    if (kairos_t * k = kairos_instance(model)) {
 +        std::lock_guard<std::mutex> lock(g_kairos_mutex);
 +        kairos_on_batch(k, (int) batch_inp.tokens.size());
 +    }
