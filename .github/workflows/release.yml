@@ -1,0 +1,73 @@
+# Builds the Windows zip and publishes it as a GitHub Release when the version
+# in CMakeLists.txt changes:  project(kairos VERSION 0.2.0 ...)
+#
+# If the tag v<version> exists already, nothing is built: change the version to
+# make a new release. "Run workflow" in the Actions tab starts it by hand.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [CMakeLists.txt]
+  workflow_dispatch:
+
+permissions:
+  contents: write  # to create the tag and the release
+
+jobs:
+  windows:
+    name: Windows zip
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the version
+        id: version
+        shell: pwsh
+        run: |
+          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(kairos VERSION ([0-9]+\.[0-9]+\.[0-9]+)'
+          if (-not $m) { throw "No version in CMakeLists.txt: project(kairos VERSION x.y.z ...)" }
+          $v = $m.Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          git ls-remote --exit-code --tags origin "refs/tags/v$v" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "new=false" >> $env:GITHUB_OUTPUT
+            Write-Host "v$v is released already: change the version in CMakeLists.txt for a new release."
+          } else {
+            "new=true" >> $env:GITHUB_OUTPUT
+            Write-Host "New release: v$v"
+          }
+
+      - name: Install the CUDA Toolkit
+        if: steps.version.outputs.new == 'true'
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: '13.2.0'
+
+      - name: Configure
+        if: steps.version.outputs.new == 'true'
+        # CUDA code for Turing to Blackwell, and PTX for newer GPUs.
+        run: cmake -S . -B build-release -DCMAKE_CUDA_ARCHITECTURES="75-real;80-real;86-real;89-real;90-real;120"
+
+      - name: Build
+        if: steps.version.outputs.new == 'true'
+        run: cmake --build build-release --config Release
+
+      - name: Test
+        if: steps.version.outputs.new == 'true'
+        run: ctest --test-dir build-release -C Release --output-on-failure
+
+      - name: Make the zip
+        if: steps.version.outputs.new == 'true'
+        run: cpack --config build-release/CPackConfig.cmake -C Release -B dist
+
+      - name: Publish the release
+        if: steps.version.outputs.new == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          gh release create "v$v" (Get-ChildItem dist\*.zip).FullName `
+            --target "${{ github.sha }}" --title "Kairos $v" --generate-notes

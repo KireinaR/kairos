@@ -13,7 +13,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 ![Status](https://img.shields.io/badge/status-early%20development-B8A6FF)
 
-[Overview](#overview) · [Results](#results) · [llama.cpp](#use-with-llamacpp) · [Features](#current-features) · [Build](#build) · [Use](#use) · [Errors](#errors) · [Prior work](#prior-work) · [Limits](#supported-configurations-and-limits)
+[Overview](#overview) · [Results](#results) · [Install](#install-windows) · [llama.cpp](#use-with-llamacpp) · [Features](#current-features) · [Build](#build) · [Use](#use) · [Errors](#errors) · [Prior work](#prior-work) · [Limits](#supported-configurations-and-limits)
 
 </div>
 
@@ -105,9 +105,25 @@ What the results show:
 Each result has a data file and a report in [`results/`](results/). Reports
 marked **not valid** explain the error in the measurement.
 
+## Install (Windows)
+
+1. Download `kairos-<version>-windows-x64.zip` from
+   [Releases](https://github.com/KireinaR/kairos/releases).
+2. Extract the whole zip, then double-click `install.cmd`. It asks for
+   administrator rights.
+3. Kairos is installed in `C:\Program Files\Kairos`, and its `bin` folder is on
+   the system PATH. Open a new terminal as administrator and run `kairos status`.
+
+To update, install the new zip in the same way. To remove Kairos, run
+`C:\Program Files\Kairos\uninstall.ps1`. The calibration in
+`%ProgramData%\kairos` stays.
+
+The zip has CUDA code for NVIDIA GPUs from Turing (RTX 20) to Blackwell
+(RTX 50). It does not include `nvml.dll`: the NVIDIA driver installs it.
+
 ## Use with llama.cpp
 
-1. Build Kairos (see [Build](#build)).
+1. Install Kairos (see [Install](#install-windows)), or build it (see [Build](#build)).
 2. Apply the patch to llama.cpp b13551 and build llama.cpp with Kairos. See
    [`integrations/llama.cpp/README.md`](integrations/llama.cpp/README.md).
 3. Calibrate once, as administrator, with no other program on the GPU:

@@ -3,3 +3,5 @@ learn/
 legacy/
 docs/TASKS.md
 *.exe
+build-*/
+dist/

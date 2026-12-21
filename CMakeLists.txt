@@ -98,6 +98,47 @@ if(KAIROS_WITH_NVML)
     target_compile_definitions(kairos PRIVATE KAIROS_VERSION="${PROJECT_VERSION}")
 endif()
 
+# ---------------------------------------------------------------------------
+# Install and package
+#
+#   cmake --install build --config Release --prefix <folder>
+#   cpack --config build/CPackConfig.cmake -C Release      (a portable .zip)
+#
+# A package for other computers needs CUDA code for other GPUs:
+#   -DCMAKE_CUDA_ARCHITECTURES="75-real;80-real;86-real;89-real;90-real;120"
+# (Turing to Blackwell; 120 also adds PTX for newer GPUs).
+if(KAIROS_WITH_NVML)
+    include(GNUInstallDirs)
+    install(TARGETS kairos kairos_api
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    install(FILES include/kairos/kairos.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/kairos)
+    install(FILES README.md LICENSE DESTINATION .)
+    install(DIRECTORY integrations/ DESTINATION integrations)
+    if(WIN32)
+        install(FILES packaging/windows/install.cmd packaging/windows/install.ps1
+                      packaging/windows/uninstall.ps1
+                DESTINATION .)
+        # The Visual C++ runtime DLLs, so the package runs without the
+        # Visual C++ Redistributable.
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ${CMAKE_INSTALL_BINDIR})
+        include(InstallRequiredSystemLibraries)
+    endif()
+    # nvml.dll / libnvidia-ml.so is not in the package: the NVIDIA driver has it.
+
+    set(CPACK_PACKAGE_NAME "kairos")
+    set(CPACK_PACKAGE_VENDOR "Ujaan Mukherjee")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Phase-aware GPU clock control for local LLM inference")
+    set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+    set(CPACK_RESOURCE_FILE_LICENSE ${CMAKE_SOURCE_DIR}/LICENSE)
+    if(WIN32)
+        set(CPACK_SYSTEM_NAME "windows-x64")
+    endif()
+    set(CPACK_GENERATOR "ZIP")
+    include(CPack)
+endif()
+
 # Unit tests
 if(KAIROS_BUILD_TESTS)
     include(FetchContent)

@@ -9,9 +9,9 @@ index 1638cd8db..877aa1fa6 100644
 +# Kairos: phase-aware GPU clock control (https://github.com/KireinaR/kairos)
 +option(LLAMA_KAIROS "llama: call Kairos before each decode batch" OFF)
 +if (LLAMA_KAIROS)
-+    set(KAIROS_DIR "" CACHE PATH "Kairos repository (contains include/kairos/kairos.h)")
++    set(KAIROS_DIR "" CACHE PATH "Kairos folder: the repository or the install folder")
 +    find_library(KAIROS_API_LIB kairos_api
-+        HINTS ${KAIROS_DIR}/build/Release ${KAIROS_DIR}/build REQUIRED)
++        HINTS ${KAIROS_DIR}/lib ${KAIROS_DIR}/build/Release ${KAIROS_DIR}/build REQUIRED)
 +    target_include_directories(llama PRIVATE ${KAIROS_DIR}/include)
 +    target_link_libraries(llama PRIVATE ${KAIROS_API_LIB})
 +    target_compile_definitions(llama PRIVATE LLAMA_KAIROS KAIROS_USE_SHARED)
