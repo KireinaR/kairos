@@ -44,10 +44,10 @@ void init() {
 
 const char* bold() { return code("\x1b[1m"); }
 const char* dim() { return code("\x1b[2m"); }
-const char* green() { return code("\x1b[32m"); }
+const char* green() { return code("\x1b[38;2;34;197;94m"); }  // #22C55E, the Kairos green
 const char* yellow() { return code("\x1b[33m"); }
 const char* red() { return code("\x1b[31m"); }
-const char* accent() { return code("\x1b[38;2;184;166;255m"); }  // #B8A6FF
+const char* info() { return code("\x1b[36m"); }  // the terminal's own cyan
 const char* reset() { return code("\x1b[0m"); }
 
 }  // namespace kairos::term

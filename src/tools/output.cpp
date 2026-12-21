@@ -11,8 +11,7 @@ void row(const std::string& label, const std::string& value, const char* colour)
 
 void print_header() {
     std::cout << "\n"
-              << term::bold() << term::accent() << "kairos" << term::reset() << " "
-              << term::dim() << KAIROS_VERSION << term::reset() << "\n"
+              << "KAIROS " << KAIROS_VERSION << "\n"
               << term::dim() << std::string(44, '-') << term::reset() << "\n";
 }
 

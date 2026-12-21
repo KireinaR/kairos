@@ -27,7 +27,7 @@ using kairos::Error;
 // One aligned "label   value" line. The value can have a colour.
 void row(const std::string& label, const std::string& value, const char* colour = "");
 
-// "kairos 0.1.0" and a line below it.
+// "KAIROS 0.1.0" and a line below it.
 void print_header();
 
 // GPU name, bus ID, lockable range and current SM clock, as rows.
@@ -105,9 +105,10 @@ public:
         };
 
         rule('-');
-        // Title: name in accent on the left, info on the right.
+        // Title: the name on the left, info on the right. No colour: colours
+        // are only for success, warnings and errors.
         const std::size_t gap = inner - title_left_.size() - title_right_.size();
-        std::cout << "  " << d << bar << r << ' ' << term::bold() << term::accent() << title_left_
+        std::cout << "  " << d << bar << r << ' ' << title_left_
                   << r << std::string(gap, ' ') << d << title_right_ << r << ' ' << d << bar << r
                   << "\n";
         rule('=');

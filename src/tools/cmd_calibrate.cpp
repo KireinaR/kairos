@@ -288,7 +288,7 @@ int cmd_calibrate(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner,
     first.insert(first.end(), coarse.begin(), coarse.end());
     const int total_first = static_cast<int>(first.size()) * kRepeats;
 
-    row("Command", shown, term::accent());
+    row("Command", shown, term::info());
     row("Clocks", list + " MHz, and the driver default");
     row("Limit", "decode at most " + std::to_string(a.max_slowdown_pct) + " % slower than the default");
     row("Runs", std::to_string(total_first) + ", then up to " + std::to_string(kRefineClocks * kRepeats) +
@@ -338,7 +338,7 @@ int cmd_calibrate(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner,
                 std::string m;
                 for (int c : more) m += (m.empty() ? "" : ", ") + std::to_string(c);
                 std::cout << "\n";
-                row("Refine", m + " MHz, near the limit", term::accent());
+                row("Refine", m + " MHz, near the limit", term::info());
                 complete = run_clocks(gpu, state, cmd, more, a.force, runs, done, total);
             }
         }

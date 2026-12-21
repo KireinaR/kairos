@@ -10,10 +10,10 @@ void init();
 // ANSI colour codes, or "" when colours are off.
 const char* bold();
 const char* dim();
-const char* green();
+const char* green();   // #22C55E: success, and a chosen or best value
 const char* yellow();
 const char* red();
-const char* accent();  // the Kairos colour, #B8A6FF (lavender)
+const char* info();    // cyan, the terminal's own: what Kairos does now (info lines and logs)
 const char* reset();
 
 }  // namespace kairos::term

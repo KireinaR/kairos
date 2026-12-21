@@ -259,7 +259,7 @@ int cmd_bench_sweep(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owne
     row("Energy", kairos::source_name(source));
     row("Runs", std::to_string(runs) + " (" + std::to_string(set.repeats) + " per clock), about " +
                     std::to_string((total_s + 59) / 60) + " min",
-        term::accent());
+        term::info());
     row("Warm-up", "before each kernel, until the temperature rises by at most " +
                        fixed(set.stable_rise_c, 0) + " C in " + std::to_string(set.stable_window_s) +
                        " s (at most " + std::to_string(set.max_warmup_s) + " s)");

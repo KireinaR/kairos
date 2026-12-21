@@ -45,7 +45,7 @@ const char* level_colour(Level l) {
     switch (l) {
         case Level::Error: return term::red();
         case Level::Warn:  return term::yellow();
-        case Level::Info:  return term::accent();
+        case Level::Info:  return term::info();
         case Level::Debug: return term::dim();
     }
     return "";

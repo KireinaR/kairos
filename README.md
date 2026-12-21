@@ -11,7 +11,7 @@
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-555555)
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-b13551-555555)
 [![License: MIT](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
-![Status](https://img.shields.io/badge/status-early%20development-B8A6FF)
+![Status](https://img.shields.io/badge/status-early%20development-yellow)
 
 [Overview](#overview) · [Results](#results) · [Install](#install) · [llama.cpp](#use-with-llamacpp) · [Features](#current-features) · [Build](#build) · [Use](#use) · [Errors](#errors) · [Prior work](#prior-work) · [Limits](#supported-configurations-and-limits)
 
@@ -24,7 +24,7 @@
 
 ```
   +---------------------------------------------------------------------------+
-  | kairos 0.1.0                                                        GPU 0 |
+  | KAIROS 0.1.0                                                        GPU 0 |
   +===========================================================================+
   | Name      NVIDIA GeForce RTX 3050 Laptop GPU | Bus ID    00000000:01:00.0 |
   |----------------------------------------------+----------------------------|

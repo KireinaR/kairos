@@ -16,7 +16,7 @@ int cmd_status(kairos::NvmlGpu& gpu) {
     const int clock = gpu.sm_clock_mhz();
 
     Box box;
-    box.title(std::string("kairos ") + KAIROS_VERSION, "GPU 0");
+    box.title(std::string("KAIROS ") + KAIROS_VERSION, "GPU 0");
     box.pair({"Name", gpu.name(), term::bold()}, {"Bus ID", gpu.bus_id()});
     box.separator();
     box.pair({"SM clock", std::to_string(clock) + " MHz"},

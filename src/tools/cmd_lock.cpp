@@ -48,7 +48,7 @@ int cmd_lock(kairos::NvmlGpu& gpu, std::optional<kairos::OwnerLock>& owner, cons
 
     std::string lock_text = std::to_string(target) + " MHz for " + std::to_string(a.secs) + " s";
     if (target != a.mhz) lock_text += " (asked " + std::to_string(a.mhz) + ", nearest supported)";
-    row("Lock", lock_text, term::accent());
+    row("Lock", lock_text, term::info());
 
     // The clock does not change at once. Read it until it reaches the
     // requested value, for at most 1 s.

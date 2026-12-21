@@ -35,7 +35,7 @@ struct Source {
 // how often each one gives a new value. Does not change the clock.
 int cmd_bench_sensor(kairos::NvmlGpu& gpu, const Args& a) {
     row("GPU", gpu.name(), term::bold());
-    row("Load", "compute, " + std::to_string(a.secs) + " s", term::accent());
+    row("Load", "compute, " + std::to_string(a.secs) + " s", term::info());
     row("", "Reading the power sources as fast as possible. Ctrl+C to stop.", term::dim());
     std::cout << std::flush;
 
@@ -122,7 +122,7 @@ int cmd_bench_energy(kairos::NvmlGpu& gpu, const Args& a) {
     using kairos::EnergySource;
 
     row("GPU", gpu.name(), term::bold());
-    row("Load", std::string(load_name(a.load)) + ", " + std::to_string(a.secs) + " s", term::accent());
+    row("Load", std::string(load_name(a.load)) + ", " + std::to_string(a.secs) + " s", term::info());
     row("", "Measuring with every energy source. Ctrl+C to stop.", term::dim());
     std::cout << std::flush;
 
@@ -198,7 +198,7 @@ int cmd_bench_run(kairos::NvmlGpu& gpu, const Args& a) {
     for (const auto& w : a.command) cmdline += (cmdline.empty() ? "" : " ") + w;
 
     row("GPU", gpu.name(), term::bold());
-    row("Program", cmdline, term::accent());
+    row("Program", cmdline, term::info());
     row("", "Measuring the GPU energy until the program stops.", term::dim());
     std::cout << "\n" << std::flush;  // the program's own output comes next
 
