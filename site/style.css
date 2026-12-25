@@ -78,7 +78,7 @@ code{font-family:var(--mono);font-size:.86em}
 @media (max-width:640px){ .stats{grid-template-columns:1fr;gap:24px} }
 
 .list{list-style:none;margin:28px 0 0;padding:0}
-.list li{display:grid;grid-template-columns:2.2em 1fr;gap:12px;padding:18px 0;border-top:1px solid var(--rule);color:var(--muted)}
+.list li{display:block;padding:18px 0;border-top:1px solid var(--rule);color:var(--muted)}
 .list li:last-child{border-bottom:1px solid var(--rule)}
 .list .n{font:400 14px var(--mono);color:var(--faint);padding-top:2px}
 .list b{display:block;font-weight:500;color:var(--ink);margin-bottom:2px}
@@ -297,14 +297,14 @@ body.menu-open{overflow:hidden}
 /* "See it run": the steps beside the terminal */
 .run-side{align-self:start;position:sticky;top:96px}
 .steps{list-style:none;margin:28px 0 0;padding:0;border-top:1px solid var(--rule)}
-.steps li{display:grid;grid-template-columns:34px 1fr;gap:0 10px;padding:16px 0;border-bottom:1px solid var(--rule);transition:opacity .3s}
+.steps li{display:block;padding:16px 0;border-bottom:1px solid var(--rule);transition:opacity .3s}
 .steps .n{font:400 12px/1.9 var(--mono);color:var(--faint)}
 .steps b{font-weight:500;font-size:15px;color:var(--ink)}
 .steps p{margin:4px 0 0;font-size:14px;line-height:1.5;color:var(--muted)}
 .steps li::before{content:none}
 .run.playing .steps li{opacity:.4}
 .run.playing .steps li.on{opacity:1}
-.run.playing .steps li.on .n{color:var(--c-k-t)}
+.run.playing .steps li.on b{color:var(--c-k-t)}
 @media (max-width:820px){
   .run-side{position:static}
   .steps{margin:16px 0 8px}
@@ -317,3 +317,53 @@ body.menu-open{overflow:hidden}
   .term-bar{height:30px}
 }
 @media (max-width:360px){.term-body{font-size:9.8px}}
+
+/* Hero v4: a dictionary entry. The headword is the title; sense 2 is the product. */
+.hero.hero-d{display:flex;flex-direction:column;align-items:stretch;justify-content:center;min-height:calc(100svh - 68px);padding:40px 0 48px;gap:0}
+.entry{max-width:980px}
+.hw{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 28px;margin:0}
+.hw-word{font:italic 400 clamp(76px,min(12vw,17vh),160px)/.9 var(--serif);letter-spacing:-.035em;color:var(--ink)}
+.hw-meta{display:flex;gap:14px;align-items:baseline;color:var(--muted);font-size:16px}
+.hw-meta .ipa{font:400 18px var(--sans)}
+.hw-meta .pos{font-style:italic;color:var(--faint)}
+.senses{list-style:none;margin:clamp(28px,5vh,48px) 0 0;padding:0;display:grid;gap:clamp(16px,2.6vh,26px)}
+.senses li{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:baseline}
+.sn{font:500 13px var(--mono);color:var(--faint)}
+.senses h1{font:400 clamp(28px,min(3.4vw,5.4vh),44px)/1.15 var(--serif);letter-spacing:-.015em;margin:0;max-width:none;color:var(--ink);text-wrap:balance}
+.senses p{margin:0;font-size:clamp(17px,1.45vw,19px);line-height:1.6;color:var(--muted);max-width:56ch}
+.hero-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 32px;margin-top:clamp(36px,7vh,72px);padding-top:28px;border-top:1px solid var(--rule)}
+.hero-d .hero-act{display:flex;flex-wrap:wrap;gap:12px;margin:0}
+.hero-d .hero-act .btn{min-height:50px;padding:0 28px;font-size:16px}
+.hero-d .fine{margin:0;text-align:right;line-height:1.6}
+@media (max-width:760px){
+  .hero.hero-d{min-height:auto;padding:36px 0 40px}
+  .hw{gap:6px 0;flex-direction:column}
+  .senses li{grid-template-columns:26px minmax(0,1fr)}
+  .hero-foot{flex-direction:column;align-items:stretch}
+  .hero-d .hero-act{flex-direction:column}
+  .hero-d .hero-act .btn{width:100%}
+  .hero-d .fine{text-align:left}
+}
+
+/* Hero v5: no headword, no numbers. Small dictionary line, the definition as the title. */
+.hero-d .entry{max-width:900px}
+.hero-d .say{margin:0 0 22px}
+.hero-d h1{font:400 clamp(38px,min(5vw,8vh),68px)/1.06 var(--serif);letter-spacing:-.022em;margin:0;max-width:24ch;text-wrap:balance}
+.hero-d .lede{font-size:clamp(17px,1.5vw,19px);line-height:1.6;color:var(--muted);max-width:52ch;margin:26px 0 0}
+
+/* Hero v6: centred dictionary entry, one rule below it, actions under the rule */
+.hero.hero-f{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:calc(100svh - 68px);padding:40px 0 56px;gap:0}
+.entry-box{max-width:1040px;width:100%;padding:0 0 52px;border-bottom:1px solid var(--ink)}
+.hero-f .say{justify-content:center;margin:0 0 34px}
+.hero-f h1{font:400 clamp(38px,min(4.4vw,8vh),62px)/1.16 var(--serif);letter-spacing:-.022em;margin:0 auto;max-width:none;text-wrap:balance}
+.hero-f .lede{font-size:clamp(17px,1.4vw,18px);line-height:1.75;color:var(--muted);max-width:66ch;margin:34px auto 0;text-wrap:balance}
+.hero-row{display:flex;align-items:center;justify-content:center;gap:12px 12px;margin-top:44px;flex-wrap:wrap}
+.hero-row .btn{min-height:50px;padding:0 26px;font-size:16px}
+.hero-row .fine{margin:0 0 0 20px;text-align:left;line-height:1.6}
+@media (max-width:760px){
+  .hero.hero-f{min-height:auto;padding:36px 0 44px}
+  .entry-box{padding-bottom:28px}
+  .hero-row{flex-direction:column;align-items:stretch;width:100%;max-width:360px}
+  .hero-row .btn{width:100%}
+  .hero-row .fine{margin:6px 0 0;text-align:center}
+}

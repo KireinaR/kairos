@@ -72,14 +72,13 @@
 
 <main class="wrap">
 
-<section class="hero">
-  <div class="hero-text">
+<section class="hero hero-f">
+  <div class="entry-box">
     <p class="say"><span class="word">kairos</span> <span class="ipa">/ˈkaɪrɑːs/</span> <span class="pos">noun &middot; from Greek <span lang="grc">καιρός</span></span></p>
     <h1>The right moment; the opportune time to act.</h1>
-    <p class="lede">Kairos runs your NVIDIA GPU at full clock while a local model reads the prompt,
-    and at a lower, measured clock while it writes the reply. Same answers, less energy.</p>
+    <p class="lede">Kairos runs your NVIDIA GPU at full clock while a local model reads the prompt, and at a lower, measured clock while it writes the reply. Same answers, less energy.</p>
   </div>
-  <div class="hero-side">
+  <div class="hero-row">
     <a class="btn" href="https://github.com/KireinaR/kairos/releases/latest">Download for Windows</a>
     <a class="btn ghost" href="docs.html">Read the docs</a>
     <p class="fine">Version 0.2.0 &middot; Windows 10 and 11<br>Linux: build from source &middot; MIT</p>
@@ -157,12 +156,12 @@
 <section class="sec run" id="run">
   <div class="run-side">
     <p class="label">See it run</p>
-    <ol class="steps">
-      <li data-step="1"><span class="n">01</span><div><b>Checks the GPU</b><p>Reads the GPU and the command, and waits until no other program uses the GPU.</p></div></li>
-      <li data-step="2"><span class="n">02</span><div><b>Wide pass</b><p>The driver default and 6 clocks, 3 runs each, in alternating order so heat affects every clock the same.</p></div></li>
-      <li data-step="3"><span class="n">03</span><div><b>Close pass</b><p>2 more clocks between the last one inside the 5% limit and the first one outside it.</p></div></li>
-      <li data-step="4"><span class="n">04</span><div><b>Picks and saves</b><p>The lowest-energy clock inside the limit: 1402 MHz, 23.4% less energy, 3.8% slower. Saved for this model.</p></div></li>
-    </ol>
+    <ul class="steps">
+      <li data-step="1"><div><b>Checks the GPU</b><p>Reads the GPU and the command, and waits until no other program uses the GPU.</p></div></li>
+      <li data-step="2"><div><b>Wide pass</b><p>The driver default and 6 clocks, 3 runs each, in alternating order so heat affects every clock the same.</p></div></li>
+      <li data-step="3"><div><b>Close pass</b><p>2 more clocks between the last one inside the 5% limit and the first one outside it.</p></div></li>
+      <li data-step="4"><div><b>Picks and saves</b><p>The lowest-energy clock inside the limit: 1402 MHz, 23.4% less energy, 3.8% slower. Saved for this model.</p></div></li>
+    </ul>
   </div>
   <div>
     <h2>One command per model.</h2>
@@ -193,11 +192,11 @@
   <p class="label">How it works</p>
   <div>
     <h2>Calibrate once. Then forget about it.</h2>
-    <ol class="list">
-      <li><span class="n">01</span><div><b>Calibrate each model</b><code>kairos calibrate</code> runs llama-bench at the default and at a range of clocks, and keeps the most efficient clock within 5% of full speed.</div></li>
-      <li><span class="n">02</span><div><b>Run llama.cpp as usual</b>A small patch tells Kairos about every batch. Kairos finds the loaded model&rsquo;s clock by itself.</div></li>
-      <li><span class="n">03</span><div><b>Nothing stays locked</b>The clock goes back to the driver on exit, on Ctrl+C, and after a crash at the next start.</div></li>
-    </ol>
+    <ul class="list">
+      <li><div><b>Calibrate each model</b><code>kairos calibrate</code> runs llama-bench at the default and at a range of clocks, and keeps the most efficient clock within 5% of full speed.</div></li>
+      <li><div><b>Run llama.cpp as usual</b>A small patch tells Kairos about every batch. Kairos finds the loaded model&rsquo;s clock by itself.</div></li>
+      <li><div><b>Nothing stays locked</b>The clock goes back to the driver on exit, on Ctrl+C, and after a crash at the next start.</div></li>
+    </ul>
   </div>
 </section>
 

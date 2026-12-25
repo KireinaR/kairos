@@ -501,9 +501,12 @@ on the user's own GPU, and works inside llama.cpp.
 
 ## Supported configurations and limits
 
-- Tested on one GPU (NVIDIA GeForce RTX 3050 Laptop GPU, Windows 11) and one
-  model (Qwen2.5 1.5B Instruct Q4_K_M). Other GPUs and models need their own
-  calibration, and the saving can be different.
+- Tested on one GPU (NVIDIA GeForce RTX 3050 Laptop GPU, Windows 11) and two
+  models (Qwen2.5 1.5B and 3B Instruct Q4_K_M). Other GPUs and models need
+  their own calibration, and the saving can be different.
+- All calibrations were made with the laptop on AC power. On battery, the
+  GPU power limit is lower and decode can be much slower, with or without
+  Kairos. The calibrated clock and the saving can then be different.
 - Kairos needs administrator rights to lock the clock, also inside llama.cpp.
 - The llama.cpp patch is for b13551. Other versions can need changes.
 - Kairos uses one decode clock. It does not change the clock during decode
@@ -539,7 +542,7 @@ assets/            The logo and the wordmark: SVG (vector) and high-res PNG, whi
 examples/          A C program that uses the API
 integrations/      The llama.cpp patch and its instructions
 packaging/         The Windows installer (Inno Setup), the zip scripts and the icon
-site/              The website, kairos.ujaanmukherjee.com (static, on Vercel)
+site/              The website, kairos.ujaanmukherjee.com
 tests/             Unit tests and the simulated GPU
 results/           Measured results: a JSON data file and a report for each test
 ```
